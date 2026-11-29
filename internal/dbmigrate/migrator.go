@@ -88,9 +88,20 @@ printf '[client]\nhost=%s\nport=%s\nuser="%s"\npassword="%s"\n' "$SRC_HOST" "$SR
 printf '[client]\nhost=%s\nport=%s\nuser="%s"\npassword="%s"\n' "$DST_HOST" "$DST_PORT" "$(esc "$DST_USER")" "$(esc "$DST_PASS")" > /tmp/dst.cnf
 unset SRC_PASS DST_PASS
 echo "== $(date '+%F %T') Copiando $SRC_DB ($SRC_HOST) → $DST_DB (MainDB)"
-mysqldump --defaults-extra-file=/tmp/src.cnf $DUMP_OPTIONS "$SRC_DB" \
+# El awk deja pasar todo y anota las líneas que no son datos con su número: si MainDB rechaza
+# una sentencia, se muestra en el log (mysql solo dice "at line N").
+if ! mysqldump --defaults-extra-file=/tmp/src.cnf $DUMP_OPTIONS "$SRC_DB" \
   | sed -E -e "$SED_PROGRAM" \
-  | mysql --defaults-extra-file=/tmp/dst.cnf --default-character-set=utf8mb4 "$DST_DB"
+  | awk '{ print } !/^INSERT INTO / { print NR ": " substr($0, 1, 600) > "/tmp/schema.idx"; fflush("/tmp/schema.idx") }' \
+  | mysql --defaults-extra-file=/tmp/dst.cnf --default-character-set=utf8mb4 "$DST_DB"; then
+  line=$(grep -o 'at line [0-9]*' "/logs/db-$MIG_ID.log" | tail -n 1 | grep -o '[0-9]*$' || true)
+  if [ -n "$line" ] && [ -s /tmp/schema.idx ]; then
+    echo "== Sentencia rechazada (línea $line del dump; se muestran las anteriores, sin los datos):"
+    awk -v n="$line" '{ i = $1 + 0 } i >= n - 6 && i <= n' /tmp/schema.idx
+    grep -q "^$line: " /tmp/schema.idx || echo "(la línea $line es de datos: INSERT INTO …)"
+  fi
+  exit 1
+fi
 echo "== $(date '+%F %T') Copia terminada"
 `
 
