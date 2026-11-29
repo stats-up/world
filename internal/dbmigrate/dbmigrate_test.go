@@ -35,7 +35,7 @@ func TestSedProgram(t *testing.T) {
 	if err != nil {
 		t.Skip("sin sed")
 	}
-	cmd := exec.Command(sed, "-E", "-e", sedProgram(false))
+	cmd := exec.Command(sed, "-E", "-e", sedProgram(false, ""))
 	cmd.Stdin = strings.NewReader(mariaDump)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
@@ -69,7 +69,7 @@ func TestSedLatin1ToUTF8(t *testing.T) {
 		t.Skip("sin sed")
 	}
 	run := func(toUTF8 bool) string {
-		cmd := exec.Command(sed, "-E", "-e", sedProgram(toUTF8))
+		cmd := exec.Command(sed, "-E", "-e", sedProgram(toUTF8, ""))
 		cmd.Stdin = strings.NewReader(latin1Dump)
 		cmd.Stderr = new(strings.Builder)
 		out, err := cmd.Output()

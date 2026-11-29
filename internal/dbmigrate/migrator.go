@@ -37,6 +37,9 @@ const (
 	stallLimit = 30 * time.Minute
 )
 
+// srcDBRe: nombres de base que se pueden usar tal cual en el programa de sed.
+var srcDBRe = regexp.MustCompile(`^[A-Za-z0-9_$-]{1,64}$`)
+
 var ErrRunning = errors.New("ya hay una migración en curso hacia esa base")
 
 // dumpOptions: copia consistente (InnoDB) sin bloquear el origen, con vistas, triggers,
@@ -51,20 +54,33 @@ const dumpOptions = "--single-transaction --quick --routines --triggers --events
 //   - quita los ALTER DATABASE que mysqldump pone alrededor de triggers y procedimientos creados
 //     con otra intercalación que la de la base: nombran la base de origen, que con otro nombre no
 //     existe en MainDB (ERROR 1049 Unknown database); los objetos quedan con la de la base nueva,
+//   - quita el nombre de la base de origen en triggers, vistas y procedimientos escritos como
+//     `origen`.`tabla` (MariaDB los guarda tal como se escribieron): en MainDB la base puede
+//     llamarse distinto (ERROR 1049); sin el prefijo quedan en la base nueva,
 //   - cambia intercalaciones de MariaDB 11 que MySQL no tiene,
 //   - pasa Aria/MyISAM a InnoDB y quita opciones exclusivas de Aria,
 //   - con toUTF8, pasa latin1 a utf8mb4 (tablas, columnas y la conexión de las vistas).
 //
 // Los cambios no se aplican a las líneas INSERT: los datos se copian tal cual, aunque
 // un texto guardado contenga algo como "ENGINE=MyISAM".
-func sedProgram(toUTF8 bool) string {
+func sedProgram(toUTF8 bool, srcDB string) string {
 	rules := []string{
 		"/^ALTER DATABASE [^ ]+ CHARACTER SET [^ ]+ COLLATE [^ ]+ *;+$/d",
+	}
+	if srcDBRe.MatchString(srcDB) {
+		name := strings.ReplaceAll(srcDB, "$", `\$`)
+		rules = append(rules,
+			"s/`"+name+"`\\.//g", // `origen`.`tabla` → `tabla`
+			// origen.tabla sin comillas (no toca otra_origen.tabla ni columnas como t.origen)
+			"s/(^|[^A-Za-z0-9_$`.])"+name+`\.([A-Za-z0-9_$`+"`])/\\1\\2/g",
+		)
+	}
+	rules = append(rules,
 		"s/DEFINER=`[^`]*`@`[^`]*`//g",
 		`s/(utf8mb[34])_uca1400_[a-z0-9_]+/\1_unicode_ci/g`,
 		"s/ENGINE=(Aria|MyISAM)/ENGINE=InnoDB/g",
 		"s/ (PAGE_CHECKSUM|TRANSACTIONAL)=[01]//g",
-	}
+	)
 	if toUTF8 {
 		// MySQL 8 no mezcla latin1 con el utf8mb4 que devuelven las funciones JSON
 		// (ERROR 1271 al crear vistas que MariaDB sí aceptaba).
@@ -176,7 +192,7 @@ func (m *Migrator) Start(ctx context.Context, req Request) (int64, error) {
 		"SRC_HOST=" + req.Source.Host, "SRC_PORT=" + strconv.Itoa(req.Source.Port), "SRC_USER=" + req.Source.User,
 		"SRC_PASS=" + req.Source.Password, "SRC_DB=" + req.Source.Database,
 		"DST_HOST=" + dst.Host, "DST_PORT=" + strconv.Itoa(dst.Port), "DST_USER=" + dst.User, "DST_PASS=" + dst.Password,
-		"DST_DB=" + req.DstDB, "DUMP_OPTIONS=" + dumpOptions, "SED_PROGRAM=" + sedProgram(req.ToUTF8),
+		"DST_DB=" + req.DstDB, "DUMP_OPTIONS=" + dumpOptions, "SED_PROGRAM=" + sedProgram(req.ToUTF8, req.Source.Database),
 	}
 	cid, err := m.dc.ContainerCreate(ctx, containerName(id), docker.ContainerConfig{
 		Image:      ClientImage,

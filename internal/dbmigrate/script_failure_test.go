@@ -29,7 +29,7 @@ func TestScriptShowsRejectedStatement(t *testing.T) {
 	os.WriteFile(dir+"/s.sh", []byte(s), 0o600)
 	cmd := exec.Command(bash, dir+"/s.sh")
 	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "MIG_ID=9",
-		"SED_PROGRAM="+sedProgram(false), "SRC_DB=origen", "DST_DB=destino")
+		"SED_PROGRAM="+sedProgram(false, ""), "SRC_DB=origen", "DST_DB=destino")
 	if err := cmd.Run(); err == nil {
 		t.Fatal("el script debió fallar")
 	}
