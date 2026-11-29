@@ -48,6 +48,9 @@ const dumpOptions = "--single-transaction --quick --routines --triggers --events
 // sedProgram adapta el dump a MySQL 8 administrado (sin SUPER):
 //   - registra cada tabla en el log (avance),
 //   - quita los DEFINER (los objetos quedan a nombre del usuario de MainDB),
+//   - quita los ALTER DATABASE que mysqldump pone alrededor de triggers y procedimientos creados
+//     con otra intercalación que la de la base: nombran la base de origen, que con otro nombre no
+//     existe en MainDB (ERROR 1049 Unknown database); los objetos quedan con la de la base nueva,
 //   - cambia intercalaciones de MariaDB 11 que MySQL no tiene,
 //   - pasa Aria/MyISAM a InnoDB y quita opciones exclusivas de Aria,
 //   - con toUTF8, pasa latin1 a utf8mb4 (tablas, columnas y la conexión de las vistas).
@@ -56,6 +59,7 @@ const dumpOptions = "--single-transaction --quick --routines --triggers --events
 // un texto guardado contenga algo como "ENGINE=MyISAM".
 func sedProgram(toUTF8 bool) string {
 	rules := []string{
+		"/^ALTER DATABASE [^ ]+ CHARACTER SET [^ ]+ COLLATE [^ ]+ *;+$/d",
 		"s/DEFINER=`[^`]*`@`[^`]*`//g",
 		`s/(utf8mb[34])_uca1400_[a-z0-9_]+/\1_unicode_ci/g`,
 		"s/ENGINE=(Aria|MyISAM)/ENGINE=InnoDB/g",
