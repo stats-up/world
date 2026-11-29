@@ -24,8 +24,9 @@ func TestScriptShowsRejectedStatement(t *testing.T) {
 	os.WriteFile(bin+"/mysqldump", []byte("#!/bin/bash\ncat "+dir+"/dump.sql\n"), 0o755)
 	// Lee la entrada como lo haría MySQL y falla en la línea 4.
 	os.WriteFile(bin+"/mysql", []byte("#!/bin/bash\ncat >/dev/null\necho \"ERROR 1049 (42000) at line 4: Unknown database 'origen'\" >&2\nexit 1\n"), 0o755)
-	s := strings.ReplaceAll(script, "/logs/", dir+"/")
-	s = strings.ReplaceAll(s, "/tmp/", dir+"/")
+	// Primero /tmp/: en Linux la carpeta temporal del test también está bajo /tmp/.
+	s := strings.ReplaceAll(script, "/tmp/", dir+"/")
+	s = strings.ReplaceAll(s, "/logs/", dir+"/")
 	os.WriteFile(dir+"/s.sh", []byte(s), 0o600)
 	cmd := exec.Command(bash, dir+"/s.sh")
 	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "MIG_ID=9",
