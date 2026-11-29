@@ -20,6 +20,7 @@ import (
 	"world/internal/config"
 	"world/internal/dbmigrate"
 	"world/internal/deploy"
+	"world/internal/disk"
 	"world/internal/docker"
 	"world/internal/mail"
 	"world/internal/monitor"
@@ -53,6 +54,7 @@ type Server struct {
 	imports *mail.Importer
 	buckets *bucket.Scanner
 	backups *backup.Manager
+	disk    *disk.Janitor
 	dbmig   *dbmigrate.Migrator
 	mon     *monitor.Monitor
 	php     *phpcheck.Checker
@@ -81,6 +83,7 @@ func New(cfg config.Config, st *store.Store, dc *docker.Client, box *secret.Box,
 	s.imports = mail.NewImporter(dc, cfg, st, adminSecret)
 	s.buckets = bucket.NewScanner(st, box)
 	s.backups = backup.New(dc, cfg, st, box)
+	s.disk = disk.New(dc)
 	s.dbmig = dbmigrate.NewMigrator(dc, cfg, st, s.mainDB)
 	if err := s.parseTemplates(); err != nil {
 		return nil, err
@@ -105,8 +108,9 @@ var funcs = template.FuncMap{
 		}
 		return t.Format("2006-01-02 15:04")
 	},
-	"join": strings.Join,
-	"ua":   uaSummary,
+	"join":         strings.Join,
+	"ua":           uaSummary,
+	"diskCacheMax": func() int64 { return disk.MaxBuildCache },
 	"when": func(t time.Time) string {
 		if t.IsZero() {
 			return ""
@@ -296,6 +300,8 @@ func (s *Server) Handler() http.Handler {
 	priv("POST /profile/2fa/enable", s.mfaEnable)
 	priv("POST /profile/2fa/disable", s.mfaDisable)
 	priv("GET /security", s.security)
+	priv("POST /monitor/disk/clean", s.diskClean)
+	priv("POST /monitor/disk/measure", s.diskMeasure)
 	priv("POST /security/2fa", s.securityRequire2FA)
 	priv("POST /security/sessions/close", s.securitySessionClose)
 	priv("POST /security/sessions/close-others", s.securitySessionsCloseOthers)

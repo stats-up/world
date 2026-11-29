@@ -335,6 +335,11 @@ func (s *Server) siteShow(w http.ResponseWriter, r *http.Request) {
 	}
 	deps, _ := s.st.Deployments(site.ID, 15)
 	d := data{"Site": site, "Deployments": deps, "Metrics": s.siteMetrics(site, r.URL.Query().Get("range"))}
+	if sum := s.diskSummary(); sum.Ready {
+		if sd, ok := sum.Site(site.ID); ok {
+			d["Disk"], d["DiskAt"] = sd, sum.At
+		}
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	if cs, err := s.engine.Containers(ctx); err == nil {

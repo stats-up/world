@@ -501,3 +501,6 @@ code.secret { font-size: 1.05rem; padding: .4rem .6rem; user-select: all; overfl
 .login-alerts ul, .security-rules { margin: .35rem 0; padding-left: 1.1rem; display: grid; gap: .25rem; }
 .login-alerts p { margin: .35rem 0; }
 .login-alerts code { overflow-wrap: anywhere; }
+
+/* Disco por sitio */
+.disk-stats { padding: 0 1rem; }

@@ -120,6 +120,7 @@ func serve(cfg config.Config) error {
 	go srv.RunBucketScans(ctx)
 	go srv.RunBackups(ctx)
 	go srv.RunSecurity(ctx)
+	go srv.RunDisk(ctx)
 	go php.Run(ctx)
 	go srv.ResumeDBMigrations(ctx)
 

@@ -320,6 +320,9 @@ func (s *Server) monitorPage(w http.ResponseWriter, r *http.Request) {
 	d["Problems"] = s.problems(ctx, cs, mon, s.healthStatus(ctx))
 	d["PHPUpdatable"] = s.phpUpdatable()
 	d["ProblemsAll"] = true
+	d["Disk"] = s.diskSummary()
+	d["DiskClean"] = s.disk.LastClean()
+	d["DiskBusy"] = s.disk.Busy()
 	pts, err := s.st.HostSeries(rg.Res, from)
 	if err != nil {
 		d["Error"] = err.Error()

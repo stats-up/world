@@ -166,6 +166,8 @@ Dónde verlo:
 
 - **Dashboard**: barras del servidor, que se actualizan solas, y columnas de CPU y RAM por sitio con un minigráfico de las últimas 24 h. La tabla se ordena haciendo clic en el encabezado.
 - **Monitoreo** (menú superior): historial del servidor (24 h, 7 días o 30 días) y una tabla con todos los sitios y servicios.
+- **Disco por sitio** (en Monitoreo y en la página de cada sitio): carpetas persistentes, backups, lo que escribió el contenedor y el tamaño de su imagen, más los totales de Docker (imágenes, caché de build, volúmenes sin usar). Se mide cada 30 min.
+- **Limpieza automática:** cada hora world recorta la caché de build de Docker a 10 GB (crece con cada deploy) y borra las imágenes sin nombre que dejan los builds. Nunca borra volúmenes, backups ni las 2 versiones guardadas de cada sitio. También hay un botón "Limpiar caché".
 - **Página del sitio**: gráficos de CPU, RAM y red, con la línea del límite del sitio y marcas en cada deploy.
 
 La CPU se muestra en **% del servidor completo**: 100 % significa todas las vCPU ocupadas. Si un sitio tiene un límite de CPU, su línea aparece en el gráfico. Las muestras se guardan en SQLite: detalle por minuto durante 48 h y resumen cada 15 min durante 30 días. Los gráficos son SVG generados por el panel, sin librerías externas.

@@ -26,4 +26,47 @@
   <div class="row"><h2>{{icon "sites"}} Sitios y servicios ahora</h2></div>
   {{template "usage_table" .Mon}}
 </section>
+
+<section class="card flush" id="disco">
+  <div class="row"><h2>{{icon "database"}} Disco por sitio</h2>
+    <div class="actions">
+      <form method="post" action="/monitor/disk/measure" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button type="submit" class="sm"{{if .DiskBusy}} disabled{{end}}>{{icon "refresh"}} Medir ahora</button></form>
+      <form method="post" action="/monitor/disk/clean" class="inline"
+            data-confirm="¿Limpiar la caché de Docker ahora?"
+            data-confirm-text="Se recorta la caché de build a {{size diskCacheMax}} y se borran las imágenes sin nombre que dejaron builds anteriores. No se tocan datos, carpetas persistentes, backups ni las versiones guardadas de los sitios; el próximo deploy de cada sitio puede tardar un poco más."
+            data-confirm-button="Sí, limpiar">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button type="submit" class="sm"{{if .DiskBusy}} disabled{{end}}>{{icon "trash"}} Limpiar caché</button></form>
+    </div></div>
+  {{with .Disk}}{{if .Ready}}
+  <div class="stats disk-stats">
+    <div class="stat"><span>Imágenes</span><strong>{{size .Images}}</strong><small>cada capa una vez</small></div>
+    <div class="stat"><span>Caché de build</span><strong>{{size .BuildCache}}</strong><small>se recorta a {{size diskCacheMax}} cada hora</small></div>
+    <div class="stat"><span>Carpetas persistentes</span><strong>{{size .Volumes}}</strong>{{if .OrphanCount}}<small>{{size .OrphanVols}} en {{.OrphanCount}} sin usar</small>{{end}}</div>
+    <div class="stat"><span>Imágenes sin uso</span><strong>{{size .Unused}}</strong><small>{{.UnusedCount}} con nombre{{if .DanglingCount}} · {{.DanglingCount}} sin nombre ({{size .Dangling}}){{end}}</small></div>
+  </div>
+  <div class="table-wrap"><table class="table sortable">
+    <thead><tr><th data-sort="text">Sitio</th><th data-sort="num" class="num">Propio</th><th data-sort="num" class="num hide-sm">Carpetas persistentes</th><th data-sort="num" class="num hide-sm">Backups</th><th data-sort="num" class="num hide-sm">Contenedor</th><th data-sort="num" class="num">Imagen</th></tr></thead>
+    <tbody>
+    {{range .Sites}}<tr data-href="/sites/{{.ID}}">
+      <td><a href="/sites/{{.ID}}">{{.Name}}</a></td>
+      <td class="num" data-v="{{.Own}}"><strong>{{size .Own}}</strong></td>
+      <td class="num hide-sm" data-v="{{.Volumes}}">{{size .Volumes}}</td>
+      <td class="num hide-sm" data-v="{{.Backups}}">{{size .Backups}}</td>
+      <td class="num hide-sm" data-v="{{.Container}}">{{size .Container}}</td>
+      <td class="num" data-v="{{.Image}}">{{size .Image}}{{if gt .Versions 1}} <span class="muted small">×{{.Versions}}</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  <p class="muted small table-note">
+    <strong>Propio</strong>: carpetas persistentes + backups en el disco + lo que el contenedor escribió fuera de ellas.
+    La <strong>imagen</strong> incluye la base PHP/nginx que comparten los sitios, por eso las imágenes no se suman: su total real está arriba.
+    Se guardan 2 versiones por sitio para volver atrás.
+    {{if .UnusedNames}}<br>Imágenes sin uso (no se borran solas: bases de build, sitios eliminados o pruebas): {{range $i, $n := .UnusedNames}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}.{{end}}
+    <br>Medido {{ago .At}}{{with .Err}} · <span class="badge err">{{.}}</span>{{end}}.
+    {{with $.DiskClean}}{{if not .At.IsZero}} Última limpieza {{ago .At}}{{if .Manual}} (manual){{end}}: liberó {{size .Total}}{{with .Err}} · <span class="badge err">{{.}}</span>{{end}}.{{end}}{{end}}
+  </p>
+  {{else}}<p class="muted small table-note">{{if .Err}}No se pudo medir: {{.Err}}{{else}}Midiendo… (Docker tarda unos segundos; recarga en un momento).{{end}}</p>{{end}}{{end}}
+</section>
 {{end}}

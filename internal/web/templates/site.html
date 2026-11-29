@@ -42,6 +42,10 @@
         {{else}}<span class="muted">desactivado (deploy manual)</span>{{end}}</dd>
       <dt>Deploy</dt><dd>{{if .Site.Recreate}}Detener y recrear <span class="muted small">(nunca corren dos a la vez; espera {{.Site.StopSecs}} s al detener)</span>{{else}}Sin corte{{if .Site.StopTimeout}} <span class="muted small">(espera {{.Site.StopSecs}} s al detener)</span>{{end}}{{end}}</dd>
       <dt>Recursos</dt><dd>{{if .Site.MemoryMB}}{{.Site.MemoryMB}} MB{{else}}RAM sin límite{{end}} · {{if .Site.CPUs}}{{.Site.CPUs}} CPU{{else}}CPU sin límite{{end}}</dd>
+      <dt>Disco</dt><dd>{{with .Disk}}<strong>{{size .Own}}</strong> propios
+        <span class="muted small">(carpetas persistentes {{size .Volumes}} · backups {{size .Backups}}{{if .Container}} · contenedor {{size .Container}}{{end}})</span><br>
+        <span class="muted small">Imagen {{size .Image}}{{if gt .Versions 1}}, {{.Versions}} versiones guardadas{{end}} (incluye la base PHP/nginx que comparte con otros sitios) · medido {{ago $.DiskAt}} · <a href="/monitor#disco">ver todos</a></span>
+        {{else}}<span class="muted small">aún sin medir (se mide cada 30 min) · <a href="/monitor#disco">Monitoreo</a></span>{{end}}</dd>
       {{with .Container}}<dt>Contenedor</dt><dd><code>{{index .Names 0}}</code> <span class="muted small">{{.Status}}</span></dd>{{end}}
     </dl>
   </section>
