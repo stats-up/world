@@ -60,6 +60,7 @@
       <select name="kind">
         {{range .Kinds}}<option value="{{.Value}}"{{if eq .Value $.Site.Kind}} selected{{end}}>{{.Label}}</option>{{end}}
       </select>
+      <small>En PHP / Laravel y Estático el repositorio <strong>no necesita Dockerfile</strong>: world lo genera en cada deploy (se ve en el log) e ignora el que haya en el repo. Solo "Dockerfile propio" usa el del repo.</small>
     </label>
     <div class="cols">
       <label>Versión de PHP

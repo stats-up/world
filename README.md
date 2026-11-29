@@ -92,6 +92,8 @@ El panel te sugiere el nombre correcto en **Ajustes**.
      Si el repo tiene `composer.json`, se ejecuta `composer install --no-dev`. Si tiene `package.json`, se ejecuta `npm run build` (opcional).
    - **Estático:** HTML/CSS/JS servido con nginx.
    - **Dockerfile propio:** usa el `Dockerfile` de la raíz del repo. Debes indicar el puerto interno.
+
+   En PHP / Laravel y Estático el repo **no necesita Dockerfile** (ni docker-compose): world genera uno en cada deploy (`Dockerfile.world`, visible en el log) e ignora el que exista en el repo. Si el repo no trae `.dockerignore`, world agrega uno básico.
 5. **Carpetas persistentes:** rutas del contenedor que se guardan en volúmenes de Docker y sobreviven a cada deploy. En Laravel: `/var/www/html/storage` (archivos subidos, logs, sesiones en archivo). Al eliminar un sitio sus volúmenes se conservan; para borrarlos: `docker volume ls` y `docker volume rm <nombre>`.
 6. **Cron:** comando que el panel ejecuta **cada minuto dentro del contenedor**. En Laravel: `php artisan schedule:run`, y las tareas se definen en `routes/console.php`. La página del sitio muestra la última ejecución, su código de salida y su salida.
 7. **Variables de ambiente:** pega tu `.env` de producción. Se guardan cifradas en el servidor.
