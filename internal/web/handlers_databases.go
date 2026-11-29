@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -22,7 +23,15 @@ func (s *Server) mainDB() dbmigrate.Conn { return dbmigrate.MainDB(s.st, s.box) 
 
 func (s *Server) databasesIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("tab") == "migraciones" {
-		s.renderDatabases(w, r, map[string]string{"src_port": "3306"}, "")
+		form := map[string]string{"src_port": "3306"}
+		// "Migrar de nuevo": mismos datos que la migración indicada (la contraseña se vuelve a pedir).
+		if id, _ := strconv.ParseInt(r.URL.Query().Get("retry"), 10, 64); id > 0 {
+			if m, err := s.st.DBMigration(id); err == nil {
+				form = map[string]string{"src_host": m.SrcHost, "src_port": strconv.Itoa(m.SrcPort), "src_user": m.SrcUser,
+					"src_db": m.SrcDB, "dst_db": m.DstDB}
+			}
+		}
+		s.renderDatabases(w, r, form, "")
 		return
 	}
 	s.renderExplore(w, r, nil, "")
@@ -274,6 +283,9 @@ func (s *Server) migrationDrop(w http.ResponseWriter, r *http.Request) {
 	if err := dbmigrate.DropDatabase(ctx, s.mainDB(), m.DstDB); err != nil {
 		s.mailBack(w, r, back, "error", "No se pudo borrar: "+err.Error())
 		return
+	}
+	if err := s.st.SetDBMigrationDropped(m.ID); err != nil {
+		log.Printf("migración %d: %v", m.ID, err)
 	}
 	s.mailBack(w, r, back, "ok", "Se borró la base "+m.DstDB+" de MainDB. Ya puedes migrar de nuevo con ese nombre.")
 }

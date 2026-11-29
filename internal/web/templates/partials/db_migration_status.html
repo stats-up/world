@@ -38,7 +38,10 @@
     Para usarla en un sitio, en su <code>.env</code>: <code>DB_HOST={{.MainHost}}</code> y <code>DB_DATABASE={{.Mig.DstDB}}</code>, con un usuario de MainDB que tenga acceso a esa base.</div></div>
   {{else}}{{with .Mig.Error}}<div class="flash error">{{icon "alert"}}<div>{{.}}</div></div>{{end}}{{end}}
   {{if .Log}}<details{{if or .Mig.Running (eq .Mig.Status "failed")}} open{{end}}><summary class="small muted">Log de la copia</summary><pre class="log short" id="db-migration-log" data-follow>{{.Log}}</pre></details>{{end}}
-  {{if or (eq .Mig.Status "failed") (eq .Mig.Status "canceled")}}
+  {{if and (or (eq .Mig.Status "failed") (eq .Mig.Status "canceled")) (not .Mig.DroppedAt.IsZero)}}
+  <p class="muted small">{{icon "check"}} Lo que quedó a medias se borró de MainDB {{ago .Mig.DroppedAt}}.</p>
+  <a class="button primary" href="/databases?tab=migraciones&retry={{.Mig.ID}}#migrar">{{icon "refresh"}} Migrar de nuevo</a>
+  {{else if or (eq .Mig.Status "failed") (eq .Mig.Status "canceled")}}
   <form method="post" action="/databases/migrations/{{.Mig.ID}}/drop"
         data-confirm="¿Borrar la base {{.Mig.DstDB}} de MainDB?"
         data-confirm-text="Se elimina la base {{.Mig.DstDB}} con todo lo que alcanzó a copiarse. El origen ({{.Mig.SrcDB}}) no se toca. No se puede deshacer."

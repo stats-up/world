@@ -272,6 +272,8 @@ var migrations = []string{
 	);
 	CREATE INDEX login_events_at ON login_events(at);
 	CREATE INDEX login_events_user ON login_events(user_id, result, ip_key);`,
+	// 15: cuándo se borró de MainDB la base a medias de una migración fallida.
+	`ALTER TABLE db_migrations ADD COLUMN dropped_at INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func (s *Store) migrate() error {

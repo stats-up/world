@@ -21,10 +21,11 @@ type DBMigration struct {
 	Error       string
 	TablesTotal int
 	TablesDone  int
-	BytesEst    int64 // tamaño aproximado del origen (datos + índices)
+	BytesEst    int64  // tamaño aproximado del origen (datos + índices)
 	TableStats  string // JSON con filas y bytes estimados por tabla del origen
 	StartedAt   time.Time
 	FinishedAt  time.Time
+	DroppedAt   time.Time // se borró de MainDB lo que quedó a medias
 }
 
 func (m *DBMigration) Running() bool { return m.Status == DBMigRunning }
@@ -44,14 +45,17 @@ func (m *DBMigration) Percent() int {
 	return min(100, m.TablesDone*100/m.TablesTotal)
 }
 
-const dbMigCols = `id, src_host, src_port, src_user, src_db, dst_db, status, error, tables_total, tables_done, bytes_est, started_at, finished_at, table_stats`
+const dbMigCols = `id, src_host, src_port, src_user, src_db, dst_db, status, error, tables_total, tables_done, bytes_est, started_at, finished_at, table_stats, dropped_at`
 
 func scanDBMig(row interface{ Scan(...any) error }) (*DBMigration, error) {
 	var m DBMigration
-	var started, finished int64
+	var started, finished, dropped int64
 	if err := row.Scan(&m.ID, &m.SrcHost, &m.SrcPort, &m.SrcUser, &m.SrcDB, &m.DstDB, &m.Status, &m.Error,
-		&m.TablesTotal, &m.TablesDone, &m.BytesEst, &started, &finished, &m.TableStats); err != nil {
+		&m.TablesTotal, &m.TablesDone, &m.BytesEst, &started, &finished, &m.TableStats, &dropped); err != nil {
 		return nil, notFound(err)
+	}
+	if dropped > 0 {
+		m.DroppedAt = time.Unix(dropped, 0)
 	}
 	m.StartedAt = time.Unix(started, 0)
 	if finished > 0 {
@@ -113,5 +117,11 @@ func (s *Store) SetDBMigrationProgress(id int64, done int) error {
 func (s *Store) FinishDBMigration(id int64, status, msg string) error {
 	_, err := s.db.Exec(`UPDATE db_migrations SET status = ?, error = ?, finished_at = ? WHERE id = ? AND status = ?`,
 		status, msg, time.Now().Unix(), id, DBMigRunning)
+	return err
+}
+
+// SetDBMigrationDropped anota que se borró de MainDB la base que dejó la migración.
+func (s *Store) SetDBMigrationDropped(id int64) error {
+	_, err := s.db.Exec(`UPDATE db_migrations SET dropped_at = ? WHERE id = ?`, time.Now().Unix(), id)
 	return err
 }
