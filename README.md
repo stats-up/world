@@ -258,6 +258,19 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
 
 ## Seguridad
 
+**Alcance**
+
+World es una plataforma de administración, aprovisionamiento y despliegue de aplicaciones. Su responsabilidad de seguridad comprende la protección de su propia interfaz web y endpoints, la autenticación y las sesiones, la gestión de secretos, la construcción y ejecución de los contenedores y la separación entre sitios.
+
+La seguridad interna, integridad y protección de las aplicaciones desplegadas corresponde a sus respectivos propietarios. World proporciona el entorno de ejecución y los mecanismos de aislamiento disponibles, pero no garantiza la ausencia de vulnerabilidades en el software de terceros. Esto incluye, por ejemplo:
+
+- mantener actualizados el código y las dependencias de la aplicación;
+- su configuración de producción (por ejemplo, `APP_DEBUG=false` en Laravel);
+- el control de acceso y la validación de datos dentro de la aplicación;
+- las credenciales que la aplicación usa.
+
+**Aislamiento entre sitios:** cada sitio corre en su propio contenedor Docker, con límites de memoria y CPU y sus propias carpetas persistentes. Los contenedores comparten el kernel del servidor y la red interna de world, por lo que un sitio puede conectarse por red a otro. No equivale a usar máquinas separadas: las aplicaciones con requisitos de aislamiento estrictos deberían ir en un servidor propio.
+
 El panel controla Docker, lo que equivale a acceso root al servidor. Usa una contraseña fuerte y **activa 2FA**.
 
 **Lo que tú debes hacer**
