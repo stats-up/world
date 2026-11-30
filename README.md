@@ -83,6 +83,21 @@ Recuerda abrir el puerto nuevo en el firewall (y cerrar el anterior). En el rest
    ```
 3. En **Perfil**, activa la verificación en dos pasos (2FA). Es muy recomendable, porque quien entra al panel controla el servidor.
 
+## Usuarios del panel
+
+El primer administrador se crea en el primer ingreso. Los demás se crean desde el servidor, por SSH:
+
+```bash
+sudo world add-user persona@tuempresa.cl
+```
+
+- Muestra una **contraseña temporal**. Entrégasela por un canal seguro; la persona debe cambiarla en **Perfil** al ingresar y activar 2FA. Si en **Seguridad** está activado *Exigir 2FA a todos*, el panel se lo pide antes de dejarle usarlo.
+- `sudo world list-users` lista los usuarios, si tienen 2FA y su último ingreso.
+- `sudo world delete-user persona@tuempresa.cl` elimina un usuario y cierra sus sesiones. Pide escribir el email para confirmar (`--yes` lo omite, para scripts). No se puede eliminar el último usuario.
+- Si alguien olvidó su contraseña o perdió el teléfono: `sudo world reset-password <email>` o `sudo world disable-2fa <email>`.
+
+**Todos los usuarios son administradores completos.** El panel controla Docker, lo que equivale a acceso root al servidor, así que solo crea usuarios para personas de total confianza. Por eso los usuarios se crean solo desde el servidor y no desde el panel: quien roba una sesión del panel no puede crearse una cuenta propia.
+
 ## Dominio del panel (HTTPS)
 
 1. En tu proveedor de DNS, crea un registro **A**, por ejemplo `panel.tudominio.cl`, apuntando a la IP del servidor.
@@ -237,6 +252,9 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
 | Logs del panel en vivo | `sudo journalctl -u world -f` |
 | Estado del panel | `sudo systemctl status world` |
 | Reiniciar el panel | `sudo systemctl restart world` |
+| Agregar un usuario del panel | `sudo world add-user persona@email.cl` |
+| Listar usuarios | `sudo world list-users` |
+| Eliminar un usuario | `sudo world delete-user persona@email.cl` |
 | Recuperar contraseña | `sudo world reset-password tu@email.cl` |
 | Desactivar 2FA (teléfono perdido) | `sudo world disable-2fa tu@email.cl` |
 | IP autorizada para entrar por `IP:9000` (sin dominio) | `sudo world allow-ip 203.0.113.10` (ver: `sudo world allow-ip`) |

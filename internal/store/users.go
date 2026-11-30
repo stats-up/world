@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"time"
 )
 
@@ -172,4 +173,59 @@ func (s *Store) DeleteUserSessions(userID int64, except string) error {
 func (s *Store) PurgeExpiredSessions() error {
 	_, err := s.db.Exec(`DELETE FROM sessions WHERE expires_at < ?`, time.Now().Unix())
 	return err
+}
+
+// UserSummary es un usuario del panel para listarlo.
+type UserSummary struct {
+	ID          int64
+	Email       string
+	TOTPEnabled bool
+	CreatedAt   time.Time
+	LastLogin   time.Time // cero si nunca entró
+}
+
+func (s *Store) Users() ([]UserSummary, error) {
+	rows, err := s.db.Query(`SELECT u.id, u.email, u.totp_enabled, u.created_at,
+		COALESCE((SELECT MAX(at) FROM login_events WHERE user_id = u.id AND result = ?), 0)
+		FROM users u ORDER BY u.id`, LoginOK)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []UserSummary
+	for rows.Next() {
+		var u UserSummary
+		var totp int
+		var created, last int64
+		if err := rows.Scan(&u.ID, &u.Email, &totp, &created, &last); err != nil {
+			return nil, err
+		}
+		u.TOTPEnabled = totp != 0
+		u.CreatedAt = time.Unix(created, 0)
+		if last > 0 {
+			u.LastLogin = time.Unix(last, 0)
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// DeleteUser elimina el usuario y sus sesiones. Su historial de accesos se conserva.
+func (s *Store) DeleteUser(id int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	res, err := tx.Exec(`DELETE FROM users WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	return tx.Commit()
 }

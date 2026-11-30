@@ -35,6 +35,9 @@ const usage = `Uso: world <comando>
 Comandos:
   serve                      inicia el panel (por defecto)
   version                    muestra la versión
+  add-user <email>           crea un usuario del panel (administrador) con contraseña temporal
+  list-users                 lista los usuarios del panel
+  delete-user <email>        elimina un usuario y cierra sus sesiones (pide confirmación)
   reset-password <email>     genera una contraseña nueva para el usuario
   disable-2fa <email>        desactiva el 2FA del usuario (si perdió el teléfono)
   allow-ip <ip>[,<ip>...]    IPs (o redes) que pueden abrir el panel por IP:puerto mientras
@@ -61,6 +64,16 @@ func main() {
 			os.Exit(2)
 		}
 		err = userCommand(cfg, cmd, os.Args[2])
+	case "add-user":
+		if len(os.Args) < 3 {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+		err = addUserCommand(cfg, os.Args[2])
+	case "list-users":
+		err = listUsersCommand(cfg)
+	case "delete-user":
+		err = deleteUserCommand(cfg, os.Args[2:], os.Stdin)
 	case "allow-ip":
 		err = allowIPCommand(cfg, os.Args[2:])
 	case "help", "--help", "-h":
