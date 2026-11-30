@@ -18,7 +18,7 @@ import (
 // el nuevo quede funcionando, se vuelve a levantar el actual y nada cambia.
 
 // copyImage es la imagen auxiliar que copia los volúmenes.
-const copyImage = "alpine:3.20"
+const copyImage = "alpine:3.24"
 
 // renameCheck valida, antes de construir nada, que el nombre nuevo esté libre en world y en Docker.
 func (e *Engine) renameCheck(ctx context.Context, site *store.Site, newName string) error {

@@ -11,9 +11,13 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          # Último parche de 1.27, como el binario de producción (scripts/build.sh: golang:1.27-alpine).
+          go-version: '1.27.x'
+          check-latest: true
       - run: go vet ./...
       - run: go test ./...
       - run: CGO_ENABLED=0 go build -o /dev/null ./cmd/world
+      - name: govulncheck (vulnerabilidades conocidas en dependencias y en Go)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - name: shellcheck
         run: shellcheck scripts/*.sh

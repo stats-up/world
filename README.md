@@ -301,7 +301,7 @@ El panel controla Docker, lo que equivale a acceso root al servidor. Usa una con
 
 - Pocas dependencias: la biblioteca estándar de Go, más SQLite (`modernc.org/sqlite`, sin CGO), el driver de MySQL, `golang.org/x/crypto`, un WebSocket y un generador de QR.
 - Las librerías del navegador (htmx, SweetAlert2 y xterm.js) van incluidas en el binario: no se cargan desde CDN ni de terceros.
-- Revisa las vulnerabilidades conocidas de las dependencias Go con [`govulncheck`](https://go.dev/doc/tutorial/govulncheck): `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`.
+- El CI revisa en cada cambio las vulnerabilidades conocidas de las dependencias y de Go con [`govulncheck`](https://go.dev/doc/tutorial/govulncheck), que solo avisa de las que afectan código que world usa de verdad. Para revisarlo a mano: `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`.
 
 ## Desinstalar
 
