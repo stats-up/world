@@ -274,6 +274,14 @@ var migrations = []string{
 	CREATE INDEX login_events_user ON login_events(user_id, result, ip_key);`,
 	// 15: cuándo se borró de MainDB la base a medias de una migración fallida.
 	`ALTER TABLE db_migrations ADD COLUMN dropped_at INTEGER NOT NULL DEFAULT 0;`,
+	// 16: correo de respaldo de cada buzón (para recuperar la contraseña desde el webmail).
+	`CREATE TABLE mail_recovery (
+		account_id TEXT PRIMARY KEY,           -- id de la cuenta en Stalwart
+		email      TEXT NOT NULL COLLATE NOCASE, -- dirección del buzón
+		recovery   TEXT NOT NULL,              -- correo de respaldo (externo al buzón)
+		updated_at INTEGER NOT NULL
+	);
+	CREATE UNIQUE INDEX mail_recovery_email ON mail_recovery(email);`,
 }
 
 func (s *Store) migrate() error {

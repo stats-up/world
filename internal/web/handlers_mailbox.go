@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math/big"
 	"net/http"
+	netmail "net/mail"
 	"regexp"
 	"strconv"
 	"strings"
@@ -206,6 +207,7 @@ func (s *Server) mailDomainDelete(w http.ResponseWriter, r *http.Request) {
 		s.mailBack(w, r, "/mail/domains/"+d.ID+"?tab=ajustes", "error", "No se pudo eliminar: "+err.Error())
 		return
 	}
+	s.st.DeleteMailRecoveryDomain(d.Name)
 	s.mailBack(w, r, "/mail", "ok", "Dominio "+d.Name+" eliminado.")
 }
 
@@ -230,6 +232,27 @@ func parseAliases(in, own string) ([]string, error) {
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// parseRecovery valida el correo de respaldo del buzón: una dirección externa al buzón (no puede ser
+// el propio buzón ni uno de sus alias, porque ahí se envía la contraseña cuando se pierde). Vacío = sin respaldo.
+func parseRecovery(in, mailbox, domain string, aliases []string) (string, error) {
+	v := strings.ToLower(strings.TrimSpace(in))
+	if v == "" {
+		return "", nil
+	}
+	addr, err := netmail.ParseAddress(v)
+	if err != nil || addr.Address != v || !strings.Contains(v[strings.LastIndexByte(v, '@')+1:], ".") {
+		return "", errors.New("correo de respaldo inválido: " + in)
+	}
+	own := map[string]bool{strings.ToLower(mailbox): true}
+	for _, a := range aliases {
+		own[a+"@"+domain] = true
+	}
+	if own[v] {
+		return "", errors.New("el correo de respaldo debe ser otra dirección, no el mismo buzón ni uno de sus alias")
+	}
+	return v, nil
 }
 
 // parseQuotaGB: GB enteros o con decimales; 0 = sin límite.
@@ -289,7 +312,8 @@ func (s *Server) mailAccountCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	fail := func(msg string) {
 		s.render(w, r, "mail_account_new", data{"Domain": d, "Error": msg, "Form": map[string]string{"name": name,
-			"quota_gb": r.FormValue("quota_gb"), "description": r.FormValue("description"), "aliases": r.FormValue("aliases")}})
+			"quota_gb": r.FormValue("quota_gb"), "description": r.FormValue("description"), "aliases": r.FormValue("aliases"),
+			"recovery": r.FormValue("recovery")}})
 	}
 	if !localPartRe.MatchString(name) {
 		fail("Nombre de buzón inválido: usa minúsculas, números, punto, guion o guion bajo.")
@@ -305,12 +329,22 @@ func (s *Server) mailAccountCreate(w http.ResponseWriter, r *http.Request) {
 		fail(err.Error())
 		return
 	}
+	recovery, err := parseRecovery(r.FormValue("recovery"), name+"@"+d.Name, d.Name, aliases)
+	if err != nil {
+		fail(err.Error())
+		return
+	}
 	password := generatePassword()
-	_, err = s.mailAPI.CreateAccount(ctx, mail.NewAccount{DomainID: d.ID, Name: name, Description: strings.TrimSpace(r.FormValue("description")),
+	id, err := s.mailAPI.CreateAccount(ctx, mail.NewAccount{DomainID: d.ID, Name: name, Description: strings.TrimSpace(r.FormValue("description")),
 		Password: password, Quota: quota, Aliases: aliases})
 	if err != nil {
 		fail("No se pudo crear el buzón: " + err.Error())
 		return
+	}
+	if recovery != "" {
+		if err := s.st.SetMailRecovery(id, name+"@"+d.Name, recovery); err != nil {
+			s.setFlash(w, "error", "Buzón creado, pero no se pudo guardar el correo de respaldo: "+err.Error())
+		}
 	}
 	s.renderPassword(w, r, d, name+"@"+d.Name, password, true)
 }
@@ -348,7 +382,8 @@ func (s *Server) mailAccountShow(w http.ResponseWriter, r *http.Request) {
 	if a.Quota > 0 {
 		quota = strconv.FormatFloat(float64(a.Quota)/(1<<30), 'f', -1, 64)
 	}
-	dd := data{"Domain": d, "Account": a, "QuotaGB": quota, "Aliases": strings.Join(a.Aliases, ", "), "Hostname": s.serverHostname()}
+	dd := data{"Domain": d, "Account": a, "QuotaGB": quota, "Aliases": strings.Join(a.Aliases, ", "), "Hostname": s.serverHostname(),
+		"Recovery": s.st.MailRecovery(a.ID)}
 	s.addImports(r, dd, d, a)
 	s.render(w, r, "mail_account", dd)
 }
@@ -371,8 +406,17 @@ func (s *Server) mailAccountUpdate(w http.ResponseWriter, r *http.Request) {
 		s.mailBack(w, r, back, "error", err.Error())
 		return
 	}
+	recovery, err := parseRecovery(r.FormValue("recovery"), a.Email, d.Name, aliases)
+	if err != nil {
+		s.mailBack(w, r, back, "error", err.Error())
+		return
+	}
 	if err := s.mailAPI.UpdateAccount(ctx, a.ID, d.ID, strings.TrimSpace(r.FormValue("description")), quota, aliases); err != nil {
 		s.mailBack(w, r, back, "error", "No se pudo guardar: "+err.Error())
+		return
+	}
+	if err := s.st.SetMailRecovery(a.ID, a.Email, recovery); err != nil {
+		s.mailBack(w, r, back, "error", "Buzón actualizado, pero no se pudo guardar el correo de respaldo: "+err.Error())
 		return
 	}
 	s.mailBack(w, r, back, "ok", "Buzón actualizado.")
@@ -408,5 +452,6 @@ func (s *Server) mailAccountDelete(w http.ResponseWriter, r *http.Request) {
 		s.mailBack(w, r, "/mail/domains/"+d.ID+"/accounts/"+a.ID, "error", "No se pudo eliminar: "+err.Error())
 		return
 	}
+	s.st.DeleteMailRecovery(a.ID)
 	s.mailBack(w, r, "/mail/domains/"+d.ID, "ok", "Buzón "+a.Email+" eliminado con todos sus correos.")
 }

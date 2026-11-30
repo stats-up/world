@@ -19,6 +19,8 @@
     {{if .Account.Quota}}{{bar .Account.UsedPercent}}{{end}}
     <label>Alias<input name="aliases" value="{{.Aliases}}" placeholder="contacto, info">
       <small>Direcciones de {{.Domain.Name}} que también llegan a este buzón, separadas por coma.</small></label>
+    <label>Correo de respaldo<input type="email" name="recovery" value="{{.Recovery}}" placeholder="persona@gmail.com" autocomplete="off">
+      <small>Otra dirección de la persona (no este buzón). Si olvida su contraseña, desde el webmail se le envía ahí una nueva. Vacío = sin respaldo.</small></label>
     <div class="actions"><button type="submit" class="primary">Guardar</button></div>
   </form>
 

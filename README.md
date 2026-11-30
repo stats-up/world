@@ -250,7 +250,8 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
   - *Migración:* el correo sigue llegando al servidor actual; solo se publica el DKIM. Sirve para crear los buzones y copiar los correos antes del corte.
   - *Activo:* Stalwart publica el MX hacia este servidor (el corte). Se cambia con un botón y confirmación.
   - El detalle del dominio verifica en el DNS público (1.1.1.1) los registros MX, SPF, DKIM, DMARC y de autoconfiguración. El SPF y el DMARC no se publican solos: se combinan a mano con los que ya existan.
-- **Buzones:** crear (la contraseña se genera y se muestra una sola vez), cuota, alias, contraseña nueva y eliminar.
+- **Buzones:** crear (la contraseña se genera y se muestra una sola vez), cuota, alias, correo de respaldo, contraseña nueva y eliminar.
+- **Correo de respaldo:** otra dirección de la persona (no puede ser el mismo buzón ni uno de sus alias). Es para el *olvidé mi contraseña* del webmail, que envía ahí una contraseña nueva. Stalwart no tiene un campo para esto, así que lo guarda world (tabla `mail_recovery`); se borra al eliminar el buzón o el dominio.
 - Las acciones delicadas (eliminar, cambiar el MX, cambiar contraseñas) piden confirmación con SweetAlert2 (`data-confirm` en el formulario, ver `static/confirm.js`).
 
 - Publica los puertos `25`, `465`, `587` y `993`: ábrelos en el firewall de Lightsail (IPv4 e IPv6).

@@ -16,6 +16,8 @@
     <label>Nombre o descripción (opcional)<input name="description" value="{{.Form.description}}" placeholder="Juan Pérez"></label>
     <label>Alias (opcional)<input name="aliases" value="{{.Form.aliases}}" placeholder="contacto, info"><small>Otras direcciones de {{.Domain.Name}} que llegan a este buzón.</small></label>
   </div>
+  <label>Correo de respaldo (opcional)<input type="email" name="recovery" value="{{.Form.recovery}}" placeholder="persona@gmail.com" autocomplete="off">
+    <small>Otra dirección de la persona. Si olvida su contraseña, desde el webmail se le envía ahí una nueva.</small></label>
   <div class="actions"><button type="submit" class="primary">{{icon "plus"}} Crear buzón</button><a class="button ghost" href="/mail/domains/{{.Domain.ID}}">Cancelar</a></div>
 </form>
 {{end}}
