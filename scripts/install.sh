@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Instalador de world para Ubuntu 24.04 LTS (también funciona en 22.04).
-# Uso (desde la carpeta del repo clonado):  sudo ./scripts/install.sh
+# Uso (desde la carpeta del repo clonado):  sudo ./scripts/install.sh [--port 9000]
 # Se puede volver a ejecutar sin problemas: solo completa lo que falte.
+#   --port N   puerto del panel (por defecto 9000). En una instalación existente lo cambia.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,6 +12,30 @@ PORT="9000"
 
 step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m[!] %s\033[0m\n' "$*"; }
+
+WANT_PORT=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --port)
+      [ $# -ge 2 ] || { echo "Falta el número de puerto: --port 8443"; exit 1; }
+      WANT_PORT="$2"; shift 2 ;;
+    --port=*) WANT_PORT="${1#--port=}"; shift ;;
+    -h|--help) sed -n '2,5p' "$0"; exit 0 ;;
+    *) echo "Opción desconocida: $1  (uso: sudo ./scripts/install.sh [--port 9000])"; exit 1 ;;
+  esac
+done
+if [ -n "$WANT_PORT" ]; then
+  if ! [[ "$WANT_PORT" =~ ^[0-9]+$ ]] || [ "$WANT_PORT" -lt 1 ] || [ "$WANT_PORT" -gt 65535 ]; then
+    echo "Puerto inválido: $WANT_PORT (debe ser un número entre 1 y 65535)."
+    exit 1
+  fi
+  case "$WANT_PORT" in
+    80|443|25|465|587|993)
+      echo "El puerto $WANT_PORT lo usan Traefik o el correo; elige otro (ej: 9000, 8443)."
+      exit 1 ;;
+  esac
+  PORT="$WANT_PORT"
+fi
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Ejecuta el instalador con sudo:  sudo ./scripts/install.sh"
@@ -96,9 +121,29 @@ WORLD_BRANCH=$branch
 EOF
   chmod 600 "$ENV_FILE"
   echo "Creado $ENV_FILE"
+elif [ -n "$WANT_PORT" ]; then
+  # Cambia solo el puerto (conserva la dirección, ej: 127.0.0.1:9000 -> 127.0.0.1:8443).
+  listen="$(grep -E '^WORLD_LISTEN=' "$ENV_FILE" | tail -n1 | cut -d= -f2- || true)"
+  host="${listen%:*}"
+  [ "$host" = "$listen" ] && host=""
+  if grep -qE '^WORLD_LISTEN=' "$ENV_FILE"; then
+    sed -i -E "s|^WORLD_LISTEN=.*|WORLD_LISTEN=$host:$PORT|" "$ENV_FILE"
+  else
+    echo "WORLD_LISTEN=:$PORT" >> "$ENV_FILE"
+  fi
+  echo "$ENV_FILE: puerto del panel = $PORT"
 else
   echo "$ENV_FILE ya existe (no se modifica)."
-  PORT="$(grep -E '^WORLD_LISTEN=' "$ENV_FILE" | sed 's/.*://' || echo 9000)"
+  PORT="$(grep -E '^WORLD_LISTEN=' "$ENV_FILE" | tail -n1 | sed 's/.*://' || true)"
+  PORT="${PORT:-9000}"
+fi
+
+# El puerto debe estar libre (o ser del propio world, si ya estaba instalado).
+if ss -ltnpH "sport = :$PORT" 2>/dev/null | grep -v '"world"' | grep -q .; then
+  warn "El puerto $PORT ya lo usa otro programa; el panel no podría iniciar:"
+  ss -ltnpH "sport = :$PORT" || true
+  echo "Libéralo o elige otro:  sudo ./scripts/install.sh --port 8443"
+  exit 1
 fi
 
 step "Compilando world (en un contenedor, puede tardar 1–3 minutos la primera vez)"

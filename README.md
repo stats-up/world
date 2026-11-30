@@ -27,7 +27,7 @@ Internet ──► Traefik (:80/:443, SSL automático)
 - **Firewall de Lightsail** (consola de AWS → tu instancia → *Networking* → *IPv4 Firewall*). Abre estos puertos:
   - `TCP 22` (SSH, viene abierto por defecto)
   - `TCP 80` y `TCP 443` (sitios y certificados SSL)
-  - `TCP 9000` (panel, **solo hasta** configurarle un dominio; después ciérralo)
+  - `TCP 9000` (panel, **solo hasta** configurarle un dominio; después ciérralo). Si instalas con otro puerto (`--port`), abre ese.
 - **IP estática** de Lightsail asignada a la instancia, para que tus dominios no dejen de apuntar al servidor.
 - **Un dominio**, cuando quieras publicar sitios. Para probar sin dominio puedes usar `sslip.io` (ver más abajo).
 
@@ -53,9 +53,23 @@ El instalador:
 2. Crea memoria swap si el servidor tiene menos de 2 GB de RAM.
 3. Compila el panel dentro de un contenedor (el servidor no necesita tener Go instalado).
 4. Lo deja corriendo como servicio (`world`) y activa el auto-update (`world-update.timer`).
-5. Al final te muestra la **URL del panel** y el **código de instalación**.
+5. Detecta la IP desde la que te conectaste por SSH y la deja como **única IP autorizada** para entrar por `IP:9000` (ver [Seguridad](#seguridad)).
+6. Al final te muestra la **URL del panel**, el **código de instalación**, la IP autorizada y el comando del túnel SSH.
 
 Puedes ejecutarlo de nuevo sin problemas: solo completa lo que falte.
+
+### Usar otro puerto
+
+El panel escucha en el puerto `9000` por defecto. Para usar otro, indícalo al instalar:
+
+```bash
+sudo bash /opt/world/scripts/install.sh --port 8443
+```
+
+En una instalación existente, el mismo comando cambia el puerto y reinicia el panel (Traefik y el auto-update lo toman solos).
+El puerto queda en `WORLD_LISTEN` de `/etc/world/world.env`; también puedes editarlo a mano y luego ejecutar `sudo systemctl restart world`.
+No se aceptan los puertos de Traefik y del correo (80, 443, 25, 465, 587, 993), y el instalador avisa si el puerto ya lo usa otro programa.
+Recuerda abrir el puerto nuevo en el firewall (y cerrar el anterior). En el resto de esta guía, cambia `9000` por tu puerto.
 
 ## Primer ingreso
 
@@ -226,6 +240,7 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
 | Recuperar contraseña | `sudo world reset-password tu@email.cl` |
 | Desactivar 2FA (teléfono perdido) | `sudo world disable-2fa tu@email.cl` |
 | IP autorizada para entrar por `IP:9000` (sin dominio) | `sudo world allow-ip 203.0.113.10` (ver: `sudo world allow-ip`) |
+| Cambiar el puerto del panel | `sudo bash /opt/world/scripts/install.sh --port 8443` |
 | Versión instalada | `world version` |
 | Contenedores | `sudo docker ps` |
 
@@ -243,10 +258,50 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
 
 ## Seguridad
 
-- El panel controla Docker, lo que equivale a acceso root al servidor. Usa una contraseña fuerte y **activa 2FA**.
-- Sin dominio, el acceso por `IP:9000` (HTTP sin cifrar) solo se permite desde las IPs autorizadas; con el dominio funcionando, se redirige a HTTPS. Igual cierra el puerto `9000` en el firewall.
-- Las variables de ambiente y las deploy keys se guardan cifradas (AES-256-GCM).
-- Los intentos de login fallidos se limitan por IP.
+El panel controla Docker, lo que equivale a acceso root al servidor. Usa una contraseña fuerte y **activa 2FA**.
+
+**Lo que tú debes hacer**
+
+- Activar 2FA en **Perfil** y, desde **Seguridad**, exigirlo a todos los usuarios.
+- Configurar el dominio del panel y cerrar el puerto `9000` en el firewall.
+- Limitar el SSH (`TCP 22`) a tus IPs en el firewall de Lightsail.
+- Si usas Cloudflare, activar el proxy (nube naranja) en el dominio del panel.
+
+**Acceso al panel**
+
+- **Instalación inicial:** para crear el administrador se pide el código de instalación que muestra el instalador, así nadie se adelanta si encuentra el panel antes que tú.
+- **Acceso directo por `IP:9000`** (HTTP sin cifrar):
+  - mientras el dominio no funcione con HTTPS, solo se permite desde las IPs autorizadas (`sudo world allow-ip`); el instalador autoriza la tuya;
+  - cuando el dominio ya responde con un certificado válido, todo acceso directo se redirige a `https://dominio`, aunque el puerto siga abierto;
+  - el túnel SSH (`ssh -L 9000:127.0.0.1:9000 ubuntu@IP-DEL-SERVIDOR`) siempre funciona.
+- **Contenedores:** las conexiones desde las redes internas (otros contenedores, la red privada) se rechazan, salvo la de Traefik. La IP real del visitante (`X-Forwarded-For`) solo se acepta si la conexión viene de Traefik.
+
+**Login y sesiones**
+
+- **Contraseñas** guardadas con bcrypt. Las verificaciones se hacen de a pocas a la vez, para que un ataque masivo no copie la CPU, y el tiempo de respuesta es igual exista o no el usuario.
+- **Intentos fallidos** limitados por IP (en IPv6, por red /64) y por cuenta (frena ataques repartidos en muchas IPs). Los códigos 2FA incorrectos también tienen límite, y un código ya usado no sirve dos veces.
+- **2FA (TOTP):** compatible con cualquier app de autenticación. Se puede exigir a todos los usuarios; quien no lo tenga debe activarlo antes de usar el panel.
+- **Sesiones:** cookie `HttpOnly`, `SameSite=Lax` y `Secure` en HTTPS. En la base de datos se guarda solo un hash del token y duran 7 días.
+- **Sesiones activas** con su IP, navegador y última actividad. Puedes cerrar una o todas las demás desde **Seguridad**.
+- **Historial de accesos** (correctos, fallidos y bloqueados), con alerta en el panel cuando alguien entra desde una IP nueva.
+
+**Aplicación web**
+
+- Token CSRF en todos los formularios y acciones, incluida la consola web, que además exige el mismo origen y deja registro de cada apertura.
+- Cabeceras de seguridad: `Content-Security-Policy` estricta (solo scripts y estilos propios), `X-Frame-Options: DENY`, `nosniff` y `Referrer-Policy`.
+- La versión instalada no se muestra públicamente (solo a peticiones desde el propio servidor).
+- Las eliminaciones y acciones difíciles de revertir piden confirmación.
+
+**Datos**
+
+- Las variables de ambiente, deploy keys y demás credenciales (bases de datos, buckets, correo, backups) se guardan cifradas (AES-256-GCM) con la llave de `/var/lib/world/secret.key`.
+- Los datos del panel (`/var/lib/world`) solo los puede leer root.
+
+**Dependencias**
+
+- Pocas dependencias: la biblioteca estándar de Go, más SQLite (`modernc.org/sqlite`, sin CGO), el driver de MySQL, `golang.org/x/crypto`, un WebSocket y un generador de QR.
+- Las librerías del navegador (htmx, SweetAlert2 y xterm.js) van incluidas en el binario: no se cargan desde CDN ni de terceros.
+- Revisa las vulnerabilidades conocidas de las dependencias Go con [`govulncheck`](https://go.dev/doc/tutorial/govulncheck): `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`.
 
 ## Desinstalar
 
