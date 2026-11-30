@@ -54,9 +54,10 @@
   <div class="stat"><span>Auto-deploy de sitios</span>
     <strong>{{if .AutoDeploy.OK}}<span class="badge ok">activo</span>{{else}}<span class="badge err">detenido</span>{{end}}</strong>
     <small>{{if ge .AutoDeploy.SecondsAgo 0}}último ciclo hace {{.AutoDeploy.SecondsAgo}} s{{else}}aún no ha corrido{{end}}</small></div>
-  <div class="stat"><span>Auto-update del panel</span>
-    <strong>{{if .SelfUpdate.OK}}<span class="badge ok">activo</span>{{else}}<span class="badge err">detenido</span>{{end}}</strong>
-    <small>{{if ge .SelfUpdate.SecondsAgo 0}}último chequeo hace {{.SelfUpdate.SecondsAgo}} s{{else}}{{.SelfUpdate.Error}}{{end}}</small></div>
+  <div class="stat"><span>{{if eq .UpdateMode "off"}}Actualizaciones del panel{{else}}Auto-update del panel{{end}}</span>
+    <strong>{{if not .SelfUpdate.OK}}<span class="badge err">detenido</span>{{else if eq .UpdateMode "off"}}<span class="badge muted">manuales</span>{{else}}<span class="badge ok">activo</span>{{end}}</strong>
+    <small>{{if ge .SelfUpdate.SecondsAgo 0}}último chequeo hace {{.SelfUpdate.SecondsAgo}} s{{else}}{{.SelfUpdate.Error}}{{end}}
+    {{if and (eq .UpdateMode "off") .Pending}}<br>Versión nueva sin aplicar: <code>{{.Pending}}</code>. Revísala y aplícala con <code>{{.UpdateCmd}}</code>{{end}}</small></div>
   <div class="stat"><span>Cron de sitios</span>
     <strong>{{if .SiteCron.OK}}<span class="badge ok">activo</span>{{else if lt .SiteCron.SecondsAgo 0}}<span class="badge muted">iniciando</span>{{else}}<span class="badge err">detenido</span>{{end}}</strong>
     <small>{{if ge .SiteCron.SecondsAgo 0}}último ciclo hace {{.SiteCron.SecondsAgo}} s{{else}}parte al inicio del próximo minuto{{end}}</small></div>

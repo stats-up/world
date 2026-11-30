@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"world/internal/mail"
@@ -23,10 +24,13 @@ type cronStatus struct {
 type healthReport struct {
 	Version    string     `json:"version,omitempty"`
 	OK         bool       `json:"ok"`
-	AutoDeploy cronStatus `json:"auto_deploy"`    // revisión de ramas de los sitios (dentro del panel)
-	SelfUpdate cronStatus `json:"self_update"`    // auto-update del propio panel (timer de systemd)
-	SiteCron   cronStatus `json:"site_cron"`      // cron de los sitios (ej: schedule:run), dentro del panel
-	Mail       *mailState `json:"mail,omitempty"` // solo si el correo está activado
+	AutoDeploy cronStatus `json:"auto_deploy"`      // revisión de ramas de los sitios (dentro del panel)
+	SelfUpdate cronStatus `json:"self_update"`      // auto-update del propio panel (timer de systemd)
+	UpdateMode string     `json:"self_update_mode"` // "on": aplica las versiones nuevas solo; "off": solo avisa
+	Pending    string     `json:"-"`                // versión nueva sin aplicar ("abc1234 mensaje"), solo para el panel
+	UpdateCmd  string     `json:"-"`                // comando para aplicarla
+	SiteCron   cronStatus `json:"site_cron"`        // cron de los sitios (ej: schedule:run), dentro del panel
+	Mail       *mailState `json:"mail,omitempty"`   // solo si el correo está activado
 }
 
 type mailState struct {
@@ -50,12 +54,8 @@ func (s *Server) healthStatus(ctx context.Context) healthReport {
 	}
 	ch := s.cron.Health()
 	rep.SiteCron = newCronStatus(ch.LastRun, ch.OK, ch.Error)
-	// update.sh deja la hora de su último chequeo en este archivo (ver scripts/update.sh).
-	if st, err := os.Stat(s.cfg.Path("update-heartbeat")); err == nil {
-		rep.SelfUpdate = newCronStatus(st.ModTime(), time.Since(st.ModTime()) < selfUpdateMaxAge, "")
-	} else {
-		rep.SelfUpdate = newCronStatus(time.Time{}, false, "sin registro: el timer world-update no ha corrido")
-	}
+	rep.SelfUpdate, rep.UpdateMode, rep.Pending = selfUpdateStatus(s.cfg.Path("update-heartbeat"), s.cfg.Path("update-available"))
+	rep.UpdateCmd = "sudo " + s.cfg.RepoDir + "/scripts/update.sh --now"
 	rep.OK = rep.AutoDeploy.OK && rep.SelfUpdate.OK && rep.SiteCron.OK
 	if mail.Enabled(s.st) {
 		st := s.mail.Status(ctx)
@@ -63,6 +63,26 @@ func (s *Server) healthStatus(ctx context.Context) healthReport {
 		rep.OK = rep.OK && st.OK()
 	}
 	return rep
+}
+
+// selfUpdateStatus lee lo que deja scripts/update.sh: la hora y el modo de su último chequeo
+// ("<unix> on|off") y la versión nueva sin aplicar, si hay.
+func selfUpdateStatus(heartbeat, available string) (st cronStatus, mode, pending string) {
+	fi, err := os.Stat(heartbeat)
+	if err != nil {
+		return newCronStatus(time.Time{}, false, "sin registro: el timer world-update no ha corrido"), "", ""
+	}
+	st = newCronStatus(fi.ModTime(), time.Since(fi.ModTime()) < selfUpdateMaxAge, "")
+	mode = "on" // versiones anteriores de update.sh solo escribían la hora
+	if b, err := os.ReadFile(heartbeat); err == nil {
+		if f := strings.Fields(string(b)); len(f) > 1 && f[1] == "off" {
+			mode = "off"
+		}
+	}
+	if b, err := os.ReadFile(available); err == nil {
+		pending = strings.TrimSpace(string(b))
+	}
+	return st, mode, pending
 }
 
 // health es público (sin login) para monitores externos tipo UptimeRobot: responde 503 si algún cron está detenido.

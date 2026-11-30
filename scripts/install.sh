@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Instalador de world para Ubuntu 24.04 LTS (también funciona en 22.04).
-# Uso (desde la carpeta del repo clonado):  sudo ./scripts/install.sh [--port 9000]
+# Uso (desde la carpeta del repo clonado):  sudo ./scripts/install.sh [--port 9000] [--auto-update on|off]
 # Se puede volver a ejecutar sin problemas: solo completa lo que falte.
-#   --port N   puerto del panel (por defecto 9000). En una instalación existente lo cambia.
+#   --port N              puerto del panel (por defecto 9000). En una instalación existente lo cambia.
+#   --auto-update on|off  on (por defecto): el panel se actualiza solo desde el repositorio.
+#                         off: solo avisa de versiones nuevas; se aplican a mano (update.sh --now).
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,16 +16,25 @@ step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m[!] %s\033[0m\n' "$*"; }
 
 WANT_PORT=""
+WANT_AUTO=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --port)
       [ $# -ge 2 ] || { echo "Falta el número de puerto: --port 8443"; exit 1; }
       WANT_PORT="$2"; shift 2 ;;
     --port=*) WANT_PORT="${1#--port=}"; shift ;;
-    -h|--help) sed -n '2,5p' "$0"; exit 0 ;;
-    *) echo "Opción desconocida: $1  (uso: sudo ./scripts/install.sh [--port 9000])"; exit 1 ;;
+    --auto-update)
+      [ $# -ge 2 ] || { echo "Indica on u off: --auto-update off"; exit 1; }
+      WANT_AUTO="$2"; shift 2 ;;
+    --auto-update=*) WANT_AUTO="${1#--auto-update=}"; shift ;;
+    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    *) echo "Opción desconocida: $1  (uso: sudo ./scripts/install.sh [--port 9000] [--auto-update on|off])"; exit 1 ;;
   esac
 done
+case "$WANT_AUTO" in
+  ""|on|off) ;;
+  *) echo "--auto-update debe ser on u off (no \"$WANT_AUTO\")."; exit 1 ;;
+esac
 if [ -n "$WANT_PORT" ]; then
   if ! [[ "$WANT_PORT" =~ ^[0-9]+$ ]] || [ "$WANT_PORT" -lt 1 ] || [ "$WANT_PORT" -gt 65535 ]; then
     echo "Puerto inválido: $WANT_PORT (debe ser un número entre 1 y 65535)."
@@ -118,6 +129,8 @@ WORLD_DATA_DIR=$DATA_DIR
 WORLD_REPO_DIR=$REPO_DIR
 # Rama que sigue el auto-update
 WORLD_BRANCH=$branch
+# on: el panel se actualiza solo desde el repositorio. off: solo avisa; se aplica con update.sh --now
+WORLD_AUTO_UPDATE=${WANT_AUTO:-on}
 EOF
   chmod 600 "$ENV_FILE"
   echo "Creado $ENV_FILE"
@@ -137,6 +150,20 @@ else
   PORT="$(grep -E '^WORLD_LISTEN=' "$ENV_FILE" | tail -n1 | sed 's/.*://' || true)"
   PORT="${PORT:-9000}"
 fi
+
+if [ -n "$WANT_AUTO" ]; then
+  if grep -qE '^WORLD_AUTO_UPDATE=' "$ENV_FILE"; then
+    sed -i -E "s|^WORLD_AUTO_UPDATE=.*|WORLD_AUTO_UPDATE=$WANT_AUTO|" "$ENV_FILE"
+  else
+    {
+      echo "# on: el panel se actualiza solo desde el repositorio. off: solo avisa; se aplica con update.sh --now"
+      echo "WORLD_AUTO_UPDATE=$WANT_AUTO"
+    } >> "$ENV_FILE"
+  fi
+  echo "$ENV_FILE: auto-update = $WANT_AUTO"
+fi
+AUTO_MODE="$(grep -E '^WORLD_AUTO_UPDATE=' "$ENV_FILE" | tail -n1 | cut -d= -f2- || true)"
+AUTO_MODE="${AUTO_MODE:-on}"
 
 # El puerto debe estar libre (o ser del propio world, si ya estaba instalado).
 if ss -ltnpH "sport = :$PORT" 2>/dev/null | grep -v '"world"' | grep -q .; then
@@ -226,9 +253,12 @@ cat <<EOF
   Recuerda abrir en el firewall de Lightsail (Networking → IPv4 Firewall):
     TCP 80, TCP 443 y TCP $PORT (este último solo hasta configurar el dominio del panel).
 
+  Actualizaciones del panel: $(if [ "$AUTO_MODE" = "off" ]; then echo "manuales (el panel avisa cuando hay una versión nueva)"; else echo "automáticas desde el repositorio"; fi)
+    Para cambiarlo:  sudo bash $REPO_DIR/scripts/install.sh --auto-update $(if [ "$AUTO_MODE" = "off" ]; then echo on; else echo off; fi)
+
   Comandos útiles:
     sudo journalctl -u world -f              logs del panel
-    sudo $REPO_DIR/scripts/update.sh --force  forzar actualización
+    sudo $REPO_DIR/scripts/update.sh --now    aplicar la versión nueva (con auto-update off)
     sudo world reset-password <email>        recuperar acceso
     sudo world allow-ip <ip>                 IP autorizada para entrar por IP:puerto
 EOF

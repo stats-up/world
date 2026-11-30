@@ -52,7 +52,7 @@ El instalador:
 1. Instala Docker (repositorio oficial) y configura la rotación de logs.
 2. Crea memoria swap si el servidor tiene menos de 2 GB de RAM.
 3. Compila el panel dentro de un contenedor (el servidor no necesita tener Go instalado).
-4. Lo deja corriendo como servicio (`world`) y activa el auto-update (`world-update.timer`).
+4. Lo deja corriendo como servicio (`world`) y activa el auto-update (`world-update.timer`). Si prefieres aplicar las actualizaciones a mano, instala con `--auto-update off` (ver [Actualizaciones](#actualizaciones-del-panel)).
 5. Detecta la IP desde la que te conectaste por SSH y la deja como **única IP autorizada** para entrar por `IP:9000` (ver [Seguridad](#seguridad)).
 6. Al final te muestra la **URL del panel**, el **código de instalación**, la IP autorizada y el comando del túnel SSH.
 
@@ -154,19 +154,41 @@ En la página del sitio, **Consola** abre una terminal dentro del contenedor act
 - Solo la pueden abrir usuarios con sesión iniciada (y 2FA si está activo). Cada apertura y cierre queda en el log del panel (`journalctl -u world | grep consola`).
 - La sesión se cierra sola a las 4 horas.
 
-## Actualizaciones automáticas
+## Actualizaciones del panel
 
-El servidor revisa este repositorio cada minuto (`world-update.timer`). Si hay commits nuevos en la rama configurada:
+El servidor revisa este repositorio cada minuto (`world-update.timer`). Hay dos modos, que se eligen con `WORLD_AUTO_UPDATE` en `/etc/world/world.env`:
 
-1. Descarga los cambios y recompila.
-2. Reemplaza el binario y reinicia el panel.
-3. Si el panel nuevo no responde, **vuelve a la versión anterior** y no reintenta ese commit.
+- **`on`** (por defecto): si hay commits nuevos en la rama configurada,
+  1. descarga los cambios y recompila;
+  2. reemplaza el binario y reinicia el panel;
+  3. si el panel nuevo no responde, **vuelve a la versión anterior** y no reintenta ese commit.
+- **`off`**: solo revisa. Si hay una versión nueva, el panel lo muestra en el inicio (en *Actualizaciones del panel*), pero no la aplica hasta que tú lo decidas.
+
+**Por qué podrías querer `off`:** el panel controla Docker, lo que equivale a acceso root al servidor. Con `on`, cualquier cambio que llegue a la rama, sea un error o un cambio malicioso (por ejemplo, si la cuenta del repositorio fuera comprometida), se ejecuta en tu servidor en menos de un minuto. Con `off`, nada se aplica sin que lo revises. A cambio, las correcciones también llegan solo cuando las aplicas.
+
+Para cambiar el modo:
+
+```bash
+sudo bash /opt/world/scripts/install.sh --auto-update off
+```
+
+O edita `WORLD_AUTO_UPDATE` en `/etc/world/world.env`: no hace falta reiniciar, se lee en cada revisión.
+
+Con `off`, para revisar y aplicar una versión nueva:
+
+```bash
+git -C /opt/world fetch && git -C /opt/world log --stat HEAD..origin/main
+```
+
+```bash
+sudo /opt/world/scripts/update.sh --now
+```
 
 Los sitios **no se reinician** cuando se actualiza el panel: siguen corriendo en sus contenedores.
 
-La rama que sigue el auto-update se define en `/etc/world/world.env` (`WORLD_BRANCH`). Para un servidor de producción conviene usar una rama `stable`.
+La rama que sigue el auto-update se define en `/etc/world/world.env` (`WORLD_BRANCH`). Para un servidor de producción conviene usar una rama `stable`. Otra opción es seguir tu propio fork del repositorio, en el que tú decides qué cambios entran.
 
-Para forzar una actualización:
+Para reintentar una versión que falló o recompilar sin cambios:
 
 ```bash
 sudo /opt/world/scripts/update.sh --force
@@ -259,6 +281,8 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
 | Desactivar 2FA (teléfono perdido) | `sudo world disable-2fa tu@email.cl` |
 | IP autorizada para entrar por `IP:9000` (sin dominio) | `sudo world allow-ip 203.0.113.10` (ver: `sudo world allow-ip`) |
 | Cambiar el puerto del panel | `sudo bash /opt/world/scripts/install.sh --port 8443` |
+| Aplicar una versión nueva (con auto-update `off`) | `sudo /opt/world/scripts/update.sh --now` |
+| Activar o desactivar el auto-update | `sudo bash /opt/world/scripts/install.sh --auto-update off` |
 | Versión instalada | `world version` |
 | Contenedores | `sudo docker ps` |
 
@@ -293,6 +317,7 @@ El panel controla Docker, lo que equivale a acceso root al servidor. Usa una con
 
 **Lo que tú debes hacer**
 
+- Decidir si el panel se actualiza solo (`WORLD_AUTO_UPDATE=on`, por defecto) o solo cuando tú lo apliques (`off`). Ver [Actualizaciones del panel](#actualizaciones-del-panel).
 - Activar 2FA en **Perfil** y, desde **Seguridad**, exigirlo a todos los usuarios.
 - Configurar el dominio del panel y cerrar el puerto `9000` en el firewall.
 - Limitar el SSH (`TCP 22`) a tus IPs en el firewall de Lightsail.
