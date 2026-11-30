@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -36,6 +37,9 @@ Comandos:
   version                    muestra la versión
   reset-password <email>     genera una contraseña nueva para el usuario
   disable-2fa <email>        desactiva el 2FA del usuario (si perdió el teléfono)
+  allow-ip <ip>[,<ip>...]    IPs (o redes) que pueden abrir el panel por IP:puerto mientras
+                             el dominio no funcione con HTTPS; sin argumento muestra la lista
+  allow-ip --off             permite el acceso directo desde cualquier IP
 `
 
 func main() {
@@ -57,6 +61,8 @@ func main() {
 			os.Exit(2)
 		}
 		err = userCommand(cfg, cmd, os.Args[2])
+	case "allow-ip":
+		err = allowIPCommand(cfg, os.Args[2:])
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 	default:
@@ -153,6 +159,43 @@ func setupToken(cfg config.Config) (string, error) {
 	}
 	token := auth.RandomToken(12)
 	return token, os.WriteFile(path, []byte(token), 0o600)
+}
+
+// allowIPCommand cambia las IPs que pueden abrir el panel por IP:puerto (se aplica al instante).
+func allowIPCommand(cfg config.Config, args []string) error {
+	st, err := store.Open(cfg.Path("world.db"))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	switch {
+	case len(args) == 0:
+		if v := st.Setting(web.SettingDirectAllow); v != "" {
+			fmt.Println("Acceso directo permitido desde:", v)
+		} else {
+			fmt.Println("Acceso directo permitido desde cualquier IP.")
+		}
+		return nil
+	case args[0] == "--off":
+		if err := st.SetSetting(web.SettingDirectAllow, ""); err != nil {
+			return err
+		}
+		fmt.Println("Acceso directo permitido desde cualquier IP (mientras el dominio no funcione con HTTPS).")
+		return nil
+	}
+	nets, err := web.ParseAllowList(strings.Join(args, ","))
+	if err != nil {
+		return err
+	}
+	if len(nets) == 0 {
+		return errors.New("indica al menos una IP")
+	}
+	list := web.FormatAllowList(nets)
+	if err := st.SetSetting(web.SettingDirectAllow, list); err != nil {
+		return err
+	}
+	fmt.Println("Acceso directo permitido solo desde:", list)
+	return nil
 }
 
 func userCommand(cfg config.Config, cmd, email string) error {

@@ -14,6 +14,14 @@
       Después cierra el puerto {{.Port}} en el firewall de Lightsail.</small>
       {{with .SslipHint}}<small>¿Aún no tienes dominio? Para probar puedes usar <code>{{.}}</code>, que apunta a esta IP sin configurar DNS.</small>{{end}}
     </label>
+    {{with .Direct}}
+    <small>Acceso directo por <code>IP:{{$.Port}}</code>:
+      {{if .Redirect}}se redirige a <code>https://{{.Redirect}}</code> (el dominio ya funciona con HTTPS).
+      {{else if .Allow}}solo desde <code>{{.Allow}}</code> mientras el dominio no funcione con HTTPS.
+      {{else}}abierto a cualquier IP. Limítalo con <code>sudo world allow-ip TU-IP</code> en el servidor.{{end}}
+      {{with .CheckErr}}<br>El dominio aún no responde por HTTPS: {{.}}{{end}}
+      Siempre puedes entrar con un túnel SSH: <code>ssh -L {{$.Port}}:127.0.0.1:{{$.Port}} ubuntu@IP-DEL-SERVIDOR</code>.</small>
+    {{end}}
   </fieldset>
   <fieldset>
     <legend>Certificados SSL (Let's Encrypt)</legend>

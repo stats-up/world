@@ -523,7 +523,7 @@ func (s *Server) settingsForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) settingsData(r *http.Request, domain, email, errMsg string) data {
-	d := data{"PanelDomain": domain, "ACMEEmail": email, "Error": errMsg, "Port": s.cfg.Port(),
+	d := data{"PanelDomain": domain, "ACMEEmail": email, "Error": errMsg, "Port": s.cfg.Port(), "Direct": s.directStatus(),
 		"Mail": s.mailSettingsData(mailsrv.LoadSettings(s.st, s.box)), "MailStatus": s.mail.Status(r.Context())}
 	// Sugerencia para probar sin dominio propio: sslip.io resuelve "x.1-2-3-4.sslip.io" a 1.2.3.4.
 	host, _, err := net.SplitHostPort(r.Host)
@@ -562,6 +562,7 @@ func (s *Server) settingsSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	s.st.SetSetting("panel_domain", domain)
 	s.st.SetSetting("acme_email", email)
+	go s.recheckPanelHTTPS(domain)
 
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()

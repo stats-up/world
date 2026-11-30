@@ -59,7 +59,9 @@ Puedes ejecutarlo de nuevo sin problemas: solo completa lo que falte.
 
 ## Primer ingreso
 
-1. Abre `http://IP-DEL-SERVIDOR:9000`.
+1. Abre `http://IP-DEL-SERVIDOR:9000`. Mientras el panel no tenga dominio, por `IP:9000` solo se entra desde la IP con la que hiciste la instalación (el instalador la detecta de tu sesión SSH y la muestra al final).
+   Si tu IP cambia, autoriza la nueva con `sudo world allow-ip <ip>`, o entra sin abrir puertos con un túnel SSH:
+   `ssh -L 9000:127.0.0.1:9000 ubuntu@IP-DEL-SERVIDOR` y abre `http://localhost:9000`.
 2. Ingresa el **código de instalación**, tu email y una contraseña. Así nadie más puede crear el administrador si llega al panel antes que tú.
    Si no anotaste el código, puedes verlo en el servidor con:
    ```bash
@@ -72,7 +74,7 @@ Puedes ejecutarlo de nuevo sin problemas: solo completa lo que falte.
 1. En tu proveedor de DNS, crea un registro **A**, por ejemplo `panel.tudominio.cl`, apuntando a la IP del servidor.
 2. En el panel, ve a **Ajustes**, ingresa ese dominio y guarda.
 3. En uno o dos minutos el panel queda disponible en `https://panel.tudominio.cl` con certificado válido.
-4. Cierra el puerto `9000` en el firewall de Lightsail.
+4. Cierra el puerto `9000` en el firewall de Lightsail. Aunque quede abierto, cuando el dominio ya funciona con HTTPS world redirige todo acceso por `IP:9000` al dominio.
 
 **¿Aún no tienes dominio?** Puedes usar `sslip.io`, un servicio público que resuelve cualquier nombre con la IP incluida a esa misma IP.
 Por ejemplo, `panel.203-0-113-10.sslip.io` apunta a `203.0.113.10`, sin configurar nada. Sirve para probar, incluido el certificado SSL.
@@ -223,6 +225,7 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
 | Reiniciar el panel | `sudo systemctl restart world` |
 | Recuperar contraseña | `sudo world reset-password tu@email.cl` |
 | Desactivar 2FA (teléfono perdido) | `sudo world disable-2fa tu@email.cl` |
+| IP autorizada para entrar por `IP:9000` (sin dominio) | `sudo world allow-ip 203.0.113.10` (ver: `sudo world allow-ip`) |
 | Versión instalada | `world version` |
 | Contenedores | `sudo docker ps` |
 
@@ -241,7 +244,7 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
 ## Seguridad
 
 - El panel controla Docker, lo que equivale a acceso root al servidor. Usa una contraseña fuerte y **activa 2FA**.
-- Después de configurar el dominio del panel, cierra el puerto `9000` en el firewall.
+- Sin dominio, el acceso por `IP:9000` (HTTP sin cifrar) solo se permite desde las IPs autorizadas; con el dominio funcionando, se redirige a HTTPS. Igual cierra el puerto `9000` en el firewall.
 - Las variables de ambiente y las deploy keys se guardan cifradas (AES-256-GCM).
 - Los intentos de login fallidos se limitan por IP.
 

@@ -12,7 +12,7 @@ func TestSourceGuard(t *testing.T) {
 	traefik := []net.IP{net.ParseIP("172.18.0.2")}
 	lookups := 0
 	tp := &trustedProxy{lookup: func(context.Context) ([]net.IP, error) { lookups++; return traefik, nil }}
-	h := sourceGuard(tp, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(clientIP(r))) }))
+	h := sourceGuard(tp, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(clientIP(r))) }))
 
 	cases := []struct {
 		name, remote, xff string

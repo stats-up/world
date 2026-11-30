@@ -85,7 +85,9 @@ func internalIP(ip net.IP) bool {
 	return ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()
 }
 
-func sourceGuard(tp *trustedProxy, next http.Handler) http.Handler {
+// direct decide qué hacer con una conexión directa (IP:puerto) desde una IP pública; devuelve true
+// si ya respondió. Puede ser nil (se permite).
+func sourceGuard(tp *trustedProxy, direct func(http.ResponseWriter, *http.Request, net.IP) bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		if err != nil {
@@ -107,6 +109,11 @@ func sourceGuard(tp *trustedProxy, next http.Handler) http.Handler {
 		case internalIP(ip):
 			http.Error(w, "Acceso directo al panel bloqueado: entra por su dominio (HTTPS).", http.StatusForbidden)
 			return
+		default:
+			// Conexión directa desde internet (instalación inicial por IP:puerto).
+			if direct != nil && direct(w, r, ip) {
+				return
+			}
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientIPKey{}, client)))
 	})

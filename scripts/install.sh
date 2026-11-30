@@ -131,12 +131,52 @@ ip="$(echo "$ip" | tr -d '[:space:]')"
 token=""
 [ -f "$DATA_DIR/setup-token" ] && token="$(cat "$DATA_DIR/setup-token")"
 
+# IP desde la que se conectó quien instala (por SSH). sudo borra SSH_CLIENT del ambiente, así que
+# también se busca en los procesos padre y en `who -m`.
+ssh_ip() {
+  local v="${SSH_CLIENT:-${SSH_CONNECTION:-}}" pid=$$ ppid
+  while [ -z "$v" ] && [ "${pid:-1}" -gt 1 ]; do
+    ppid="$(awk '/^PPid:/{print $2}' "/proc/$pid/status" 2>/dev/null || true)"
+    [ -n "$ppid" ] || break
+    pid="$ppid"
+    v="$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | sed -n 's/^SSH_CLIENT=//p; s/^SSH_CONNECTION=//p' | head -n1 || true)"
+  done
+  v="${v%% *}"
+  if [ -z "$v" ]; then
+    v="$(who -m 2>/dev/null | sed -n 's/.*(\([^)]*\)).*/\1/p' | head -n1 || true)"
+  fi
+  # Solo una IP válida (who puede mostrar un nombre de host o ":0").
+  if echo "$v" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9a-fA-F:]*:[0-9a-fA-F:]+$'; then
+    echo "$v"
+  fi
+}
+
+allow="$(/usr/local/bin/world allow-ip 2>/dev/null | sed -n 's/^Acceso directo permitido desde: //p' || true)"
+admin_ip=""
+if [ -z "$allow" ]; then
+  admin_ip="$(ssh_ip)"
+  if [ -n "$admin_ip" ] && /usr/local/bin/world allow-ip "$admin_ip" >/dev/null; then
+    allow="$admin_ip"
+  fi
+fi
+
 printf '\n\033[1;32m✓ world instalado (%s)\033[0m\n\n' "$(/usr/local/bin/world version)"
 echo "  Panel:   http://$ip:$PORT"
 if [ -n "$token" ]; then
   echo "  Código de instalación (para crear el administrador):  $token"
 fi
+if [ -n "$allow" ]; then
+  echo "  Acceso por IP:$PORT permitido solo desde:  $allow"
+else
+  warn "No se pudo detectar tu IP: el panel por IP:$PORT queda abierto a cualquiera hasta configurar el dominio."
+  echo "  Para limitarlo:  sudo world allow-ip TU-IP"
+fi
 cat <<EOF
+
+  Si tu IP cambia:   sudo world allow-ip <nueva-ip>
+  Sin abrir puertos (túnel SSH desde tu computador):
+    ssh -L $PORT:127.0.0.1:$PORT ubuntu@$ip     y abre http://localhost:$PORT
+  Cuando el dominio del panel funcione con HTTPS, el acceso por IP:$PORT se redirige a él.
 
   Recuerda abrir en el firewall de Lightsail (Networking → IPv4 Firewall):
     TCP 80, TCP 443 y TCP $PORT (este último solo hasta configurar el dominio del panel).
@@ -145,4 +185,5 @@ cat <<EOF
     sudo journalctl -u world -f              logs del panel
     sudo $REPO_DIR/scripts/update.sh --force  forzar actualización
     sudo world reset-password <email>        recuperar acceso
+    sudo world allow-ip <ip>                 IP autorizada para entrar por IP:puerto
 EOF

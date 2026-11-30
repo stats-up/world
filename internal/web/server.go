@@ -69,6 +69,7 @@ type Server struct {
 	pwSem     chan struct{}
 	totp      totpGuard
 	assetVer  string
+	https     panelHTTPS // ¿el dominio del panel ya funciona con HTTPS?
 }
 
 func New(cfg config.Config, st *store.Store, dc *docker.Client, box *secret.Box, engine *deploy.Engine, poller *deploy.Poller, cron *deploy.Cron, px *proxy.Manager, mx *mail.Manager, mon *monitor.Monitor, php *phpcheck.Checker, version string) (*Server, error) {
@@ -77,7 +78,7 @@ func New(cfg config.Config, st *store.Store, dc *docker.Client, box *secret.Box,
 		acctLim: newLimiter(maxFailsPerAcct, loginWindow), mfaLim: newLimiter(maxFailsPer2FA, mfaTTL),
 		lockedLog: newLimiter(1, loginWindow), pwSem: make(chan struct{}, maxConcurrentPW),
 		// Para que el navegador no use archivos viejos tras actualizar, sin publicar la versión exacta.
-		assetVer: auth.RandomToken(6)}
+		assetVer: auth.RandomToken(6), https: panelHTTPS{check: checkPanelHTTPS}}
 	adminSecret := func() string { return mail.LoadSettings(st, box).AdminSecret }
 	s.mailAPI = mail.NewClient(dc, adminSecret)
 	s.imports = mail.NewImporter(dc, cfg, st, adminSecret)
@@ -307,7 +308,7 @@ func (s *Server) Handler() http.Handler {
 	priv("POST /security/sessions/close-others", s.securitySessionsCloseOthers)
 	priv("POST /security/alerts/ack", s.securityAlertsAck)
 
-	return sourceGuard(&trustedProxy{lookup: s.traefikIPs}, securityHeaders(mux))
+	return sourceGuard(&trustedProxy{lookup: s.traefikIPs}, s.directAccess, securityHeaders(mux))
 }
 
 // --- Contexto de la request ---
