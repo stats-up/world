@@ -43,6 +43,8 @@ Comandos:
   allow-ip <ip>[,<ip>...]    IPs (o redes) que pueden abrir el panel por IP:puerto mientras
                              el dominio no funcione con HTTPS; sin argumento muestra la lista
   allow-ip --off             permite el acceso directo desde cualquier IP
+  mail-api-token [--off]     crea (o reemplaza) el token que usa el webmail para el
+                             "olvidé mi contraseña"; --off lo desactiva
 `
 
 func main() {
@@ -76,6 +78,8 @@ func main() {
 		err = deleteUserCommand(cfg, os.Args[2:], os.Stdin)
 	case "allow-ip":
 		err = allowIPCommand(cfg, os.Args[2:])
+	case "mail-api-token":
+		err = mailAPITokenCommand(cfg, os.Args[2:])
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 	default:

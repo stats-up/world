@@ -251,7 +251,15 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
   - *Activo:* Stalwart publica el MX hacia este servidor (el corte). Se cambia con un botón y confirmación.
   - El detalle del dominio verifica en el DNS público (1.1.1.1) los registros MX, SPF, DKIM, DMARC y de autoconfiguración. El SPF y el DMARC no se publican solos: se combinan a mano con los que ya existan.
 - **Buzones:** crear (la contraseña se genera y se muestra una sola vez), cuota, alias, correo de respaldo, contraseña nueva y eliminar.
-- **Correo de respaldo:** otra dirección de la persona (no puede ser el mismo buzón ni uno de sus alias). Es para el *olvidé mi contraseña* del webmail, que envía ahí una contraseña nueva. Stalwart no tiene un campo para esto, así que lo guarda world (tabla `mail_recovery`); se borra al eliminar el buzón o el dominio.
+- **Correo de respaldo:** otra dirección de la persona (no puede ser el mismo buzón ni uno de sus alias). Es para el *olvidé mi contraseña* del webmail. Stalwart no tiene un campo para esto, así que lo guarda world (tabla `mail_recovery`); se borra al eliminar el buzón o el dominio.
+- **Olvidé mi contraseña (API interna para el webmail):** el webmail pide un enlace a world, lo envía al correo de respaldo y, cuando la persona confirma, world genera la contraseña nueva, la cambia en Stalwart y se la devuelve al webmail para mostrarla una vez. Las credenciales de Stalwart nunca salen de world.
+  - Se activa con `sudo world mail-api-token`, que muestra el token una sola vez; va en la variable `WORLD_API_TOKEN` del sitio del webmail. `--off` la desactiva.
+  - Endpoints (`POST`, JSON, `Authorization: Bearer <token>`), en `http://<gateway de la red Docker>:9000`:
+    - `/internal/mail/recovery/request` `{email, client_ip}` → `{status: "ok", recovery, code, expires_at}` o `{status: "no_recovery"}` (buzón inexistente o sin respaldo); `429` si ya se pidieron 3 enlaces en la última hora.
+    - `/internal/mail/recovery/check` `{code}` → `{status: "valid", email, expires_at}` o `410 {status: "expired"}`. No consume el enlace.
+    - `/internal/mail/recovery/confirm` `{code, client_ip}` → `{status: "ok", email, password}`, `410` si venció o ya se usó, `502` si Stalwart falló (el enlace sigue sirviendo).
+  - El enlace dura 1 hora y sirve una sola vez. Pedir otro anula el anterior, y también lo anulan cambiar el correo de respaldo o la contraseña desde el panel. world guarda solo el hash del código.
+  - Solo responde a contenedores del servidor (o en local): por Traefik o desde internet da `404`.
 - Las acciones delicadas (eliminar, cambiar el MX, cambiar contraseñas) piden confirmación con SweetAlert2 (`data-confirm` en el formulario, ver `static/confirm.js`).
 
 - Publica los puertos `25`, `465`, `587` y `993`: ábrelos en el firewall de Lightsail (IPv4 e IPv6).
@@ -280,6 +288,7 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
 | Eliminar un usuario | `sudo world delete-user persona@email.cl` |
 | Recuperar contraseña | `sudo world reset-password tu@email.cl` |
 | Desactivar 2FA (teléfono perdido) | `sudo world disable-2fa tu@email.cl` |
+| Token del webmail para "olvidé mi contraseña" | `sudo world mail-api-token` (desactivar: `--off`) |
 | IP autorizada para entrar por `IP:9000` (sin dominio) | `sudo world allow-ip 203.0.113.10` (ver: `sudo world allow-ip`) |
 | Cambiar el puerto del panel | `sudo bash /opt/world/scripts/install.sh --port 8443` |
 | Aplicar una versión nueva (con auto-update `off`) | `sudo /opt/world/scripts/update.sh --now` |
@@ -331,7 +340,7 @@ El panel controla Docker, lo que equivale a acceso root al servidor. Usa una con
   - mientras el dominio no funcione con HTTPS, solo se permite desde las IPs autorizadas (`sudo world allow-ip`); el instalador autoriza la tuya;
   - cuando el dominio ya responde con un certificado válido, todo acceso directo se redirige a `https://dominio`, aunque el puerto siga abierto;
   - el túnel SSH (`ssh -L 9000:127.0.0.1:9000 ubuntu@IP-DEL-SERVIDOR`) siempre funciona.
-- **Contenedores:** las conexiones desde las redes internas (otros contenedores, la red privada) se rechazan, salvo la de Traefik. La IP real del visitante (`X-Forwarded-For`) solo se acepta si la conexión viene de Traefik.
+- **Contenedores:** las conexiones desde las redes internas (otros contenedores, la red privada) se rechazan, salvo la de Traefik y la API interna del webmail (`/internal/`, con su propio token). La IP real del visitante (`X-Forwarded-For`) solo se acepta si la conexión viene de Traefik.
 
 **Login y sesiones**
 

@@ -15,6 +15,9 @@ import (
 // IP:puerto), así que cualquier contenedor puede llegar a él por el gateway de su red sin pasar por
 // Traefik. sourceGuard rechaza esas conexiones internas, salvo la de Traefik, y es el único lugar
 // donde se confía en X-Forwarded-For: solo si la conexión viene de Traefik.
+//
+// La excepción es la API interna (/internal/, con su propio token): solo se atiende a contenedores
+// del servidor (o en local), nunca por Traefik ni desde internet.
 
 type clientIPKey struct{}
 
@@ -95,7 +98,13 @@ func sourceGuard(tp *trustedProxy, direct func(http.ResponseWriter, *http.Reques
 		}
 		ip := net.ParseIP(host)
 		client := host
+		internalAPI := strings.HasPrefix(r.URL.Path, internalPrefix)
 		switch {
+		case internalAPI && (ip == nil || ip.IsLoopback() || (internalIP(ip) && !tp.is(ip))):
+			// Contenedor del servidor (webmail) o curl local: pasa, el token se revisa después.
+		case internalAPI:
+			http.NotFound(w, r)
+			return
 		case ip == nil, ip.IsLoopback():
 			// Local (auto-update, curl en el servidor): se usa la conexión tal cual.
 		case tp.is(ip):

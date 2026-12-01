@@ -66,17 +66,21 @@ type Server struct {
 	acctLim   *limiter // por cuenta
 	mfaLim    *limiter // por sesión que espera el código 2FA
 	lockedLog *limiter
+	apiLim    *limiter // tokens inválidos en la API interna, por IP
 	pwSem     chan struct{}
 	totp      totpGuard
 	assetVer  string
 	https     panelHTTPS // ¿el dominio del panel ya funciona con HTTPS?
+
+	// recoveryReset reemplaza el cambio de contraseña en Stalwart (solo en tests).
+	recoveryReset func(context.Context, *store.RecoveryCode) (string, error)
 }
 
 func New(cfg config.Config, st *store.Store, dc *docker.Client, box *secret.Box, engine *deploy.Engine, poller *deploy.Poller, cron *deploy.Cron, px *proxy.Manager, mx *mail.Manager, mon *monitor.Monitor, php *phpcheck.Checker, version string) (*Server, error) {
 	s := &Server{cfg: cfg, st: st, dc: dc, box: box, engine: engine, poller: poller, cron: cron, proxy: px, mail: mx, mon: mon, php: php, version: version,
 		pages: map[string]*template.Template{}, limiter: newLimiter(maxFailsPerIP, loginWindow),
 		acctLim: newLimiter(maxFailsPerAcct, loginWindow), mfaLim: newLimiter(maxFailsPer2FA, mfaTTL),
-		lockedLog: newLimiter(1, loginWindow), pwSem: make(chan struct{}, maxConcurrentPW),
+		lockedLog: newLimiter(1, loginWindow), apiLim: newLimiter(maxFailsPerIP, loginWindow), pwSem: make(chan struct{}, maxConcurrentPW),
 		// Para que el navegador no use archivos viejos tras actualizar, sin publicar la versión exacta.
 		assetVer: auth.RandomToken(6), https: panelHTTPS{check: checkPanelHTTPS}}
 	adminSecret := func() string { return mail.LoadSettings(st, box).AdminSecret }
@@ -212,6 +216,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /login", s.loginSubmit)
 	mux.HandleFunc("GET /login/2fa", s.mfaForm)
 	mux.HandleFunc("POST /login/2fa", s.mfaSubmit)
+
+	s.internalRoutes(mux)
 
 	priv := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireAuth(h)) }
 	priv("POST /logout", s.logout)

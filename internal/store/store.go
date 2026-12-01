@@ -282,6 +282,16 @@ var migrations = []string{
 		updated_at INTEGER NOT NULL
 	);
 	CREATE UNIQUE INDEX mail_recovery_email ON mail_recovery(email);`,
+	// 17: enlaces de "olvidé mi contraseña" del webmail (se guarda el hash del código, no el código).
+	`CREATE TABLE mail_recovery_codes (
+		code_hash  TEXT PRIMARY KEY,
+		account_id TEXT NOT NULL,
+		email      TEXT NOT NULL COLLATE NOCASE,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,           -- 0 = anulado (se pidió otro enlace o cambió el respaldo)
+		used_at    INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE INDEX mail_recovery_codes_account ON mail_recovery_codes(account_id, created_at);`,
 }
 
 func (s *Store) migrate() error {

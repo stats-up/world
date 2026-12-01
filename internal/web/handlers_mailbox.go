@@ -434,6 +434,7 @@ func (s *Server) mailAccountPassword(w http.ResponseWriter, r *http.Request) {
 		s.mailBack(w, r, "/mail/domains/"+d.ID+"/accounts/"+a.ID, "error", "No se pudo cambiar la contraseña: "+err.Error())
 		return
 	}
+	s.st.CancelRecoveryCodes(a.ID) // un enlace de "olvidé mi contraseña" pendiente ya no aplica
 	s.renderPassword(w, r, d, a.Email, password, false)
 }
 
