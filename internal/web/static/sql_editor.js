@@ -389,7 +389,6 @@
         toggle.type = "button";
         toggle.className = "sql-tree-toggle";
         toggle.setAttribute("aria-expanded", "false");
-        toggle.title = "Ver columnas";
         toggle.textContent = t.name;
         if (t.view) {
           const v = document.createElement("span");

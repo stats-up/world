@@ -7,7 +7,8 @@ document.addEventListener("click", (ev) => {
   const table = th.closest("table");
   const col = Array.from(th.parentNode.children).indexOf(th);
   const mode = th.dataset.sort;
-  const asc = th.getAttribute("aria-sort") === "descending";
+  // En las grillas de datos ("auto") el primer clic ordena de menor a mayor; en los listados, al revés.
+  const asc = mode === "auto" ? th.getAttribute("aria-sort") !== "ascending" : th.getAttribute("aria-sort") === "descending";
   table.querySelectorAll("th[aria-sort]").forEach((h) => h.removeAttribute("aria-sort"));
   th.setAttribute("aria-sort", asc ? "ascending" : "descending");
   const raw = (tr) => {

@@ -493,7 +493,7 @@ code.secret { font-size: 1.05rem; padding: .4rem .6rem; user-select: all; overfl
 .sql-result.failed .sql-short { color: var(--err); }
 
 /* SQL: editor con panel de tablas */
-.sql-workbench { --hl-k: #7c3aed; --hl-f: #0e7490; --hl-s: #b45309; --hl-n: #047857; --hl-c: #6b7280; --hl-q: #be185d; }
+.sql-workbench { container-type: inline-size; --hl-k: #7c3aed; --hl-f: #0e7490; --hl-s: #b45309; --hl-n: #047857; --hl-c: #6b7280; --hl-q: #be185d; }
 @media (prefers-color-scheme: dark) {
   .sql-workbench { --hl-k: #c4b5fd; --hl-f: #67e8f9; --hl-s: #fcd34d; --hl-n: #6ee7b7; --hl-c: #7d8596; --hl-q: #f9a8d4; }
 }
@@ -567,12 +567,12 @@ kbd { font-family: var(--mono); font-size: .72rem; padding: .05rem .3rem; border
 .cell-dialog[open] { display: flex; flex-direction: column; gap: .75rem; }
 .cell-dialog::backdrop { background: rgb(0 0 0 / .45); }
 .cell-dialog .row { margin: 0; flex-wrap: nowrap; }
-.cell-full { margin: 0; padding: .75rem .85rem; max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: .82rem;
+.cell-full { margin: 0; padding: .75rem .85rem; max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: .82rem; font-weight: 400;
   background: var(--code-bg); border-radius: var(--radius-sm); }
 .cell-dialog .actions { justify-content: flex-end; }
 .sql-copy-buffer { position: fixed; top: 0; left: -9999px; opacity: 0; }
 
-@media (max-width: 860px) {
+@container (max-width: 760px) {
   .sql-layout { grid-template-columns: 1fr; }
   .sql-side { border-right: 0; padding-right: 0; border-bottom: 1px solid var(--border); padding-bottom: .75rem; }
   .sql-tree { max-height: 12rem; }
