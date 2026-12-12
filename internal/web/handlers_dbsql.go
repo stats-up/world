@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -15,11 +16,18 @@ import (
 // Pestaña SQL de una instancia: ejecutar scripts. Lo que solo lee se ejecuta directo; si el script
 // cambia algo, primero se muestra la revisión (qué sentencias y cuáles son peligrosas) y se pide
 // confirmación con Sweet Alert.
+//
+// El formulario manda dos textos: "editor" (todo lo escrito, que vuelve al editor tal cual) y "sql"
+// (lo que se ejecuta: la selección, si había, o todo).
 
 const scriptTimeout = 15 * time.Minute
 
-func (s *Server) dbSQLData(ctx context.Context, v *dbInstanceView, c dbmigrate.Conn, db, script string) data {
-	d := data{"Inst": v, "Tab": "sql", "SelDB": db, "Script": script, "Tx": true, "RowsLimit": dbmigrate.ScriptRowsLimit}
+func (s *Server) dbSQLData(ctx context.Context, v *dbInstanceView, c dbmigrate.Conn, db, script, editor string) data {
+	if editor == "" {
+		editor = script
+	}
+	d := data{"Inst": v, "Tab": "sql", "SelDB": db, "Script": script, "Editor": editor, "Partial": script != editor,
+		"Tx": true, "RowsLimit": dbmigrate.ScriptRowsLimit}
 	if sum, err := dbmigrate.Summary(ctx, c); err == nil {
 		var dbs []string
 		for _, x := range sum.Databases {
@@ -38,7 +46,7 @@ func (s *Server) dbSQL(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	s.render(w, r, "db_sql", s.dbSQLData(ctx, v, c, r.URL.Query().Get("db"), ""))
+	s.render(w, r, "db_sql", s.dbSQLData(ctx, v, c, r.URL.Query().Get("db"), "", ""))
 }
 
 func (s *Server) dbSQLRun(w http.ResponseWriter, r *http.Request) {
@@ -48,19 +56,22 @@ func (s *Server) dbSQLRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	db := r.FormValue("db")
-	script := r.FormValue("sql")
+	script, editor := r.FormValue("sql"), r.FormValue("editor")
+	if strings.TrimSpace(script) == "" {
+		script = editor
+	}
 	if f, h, err := r.FormFile("file"); err == nil {
 		defer f.Close()
 		if h.Size > dbmigrate.MaxScriptBytes {
 			script = ""
 		} else if b, err := io.ReadAll(io.LimitReader(f, dbmigrate.MaxScriptBytes+1)); err == nil && len(b) > 0 {
-			script = string(b)
+			script, editor = string(b), string(b)
 		}
 	}
 	tx := r.FormValue("tx") == "1"
 
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	d := s.dbSQLData(ctx, v, c, db, script)
+	d := s.dbSQLData(ctx, v, c, db, script, editor)
 	cancel()
 	d["Tx"] = tx
 	if db != "" && !dbmigrate.ValidDBName(db) {
@@ -110,4 +121,25 @@ func orNone(s string) string {
 		return "solo lectura"
 	}
 	return s
+}
+
+// dbSQLSchema entrega las tablas y columnas de una base para el autocompletado y el panel lateral.
+func (s *Server) dbSQLSchema(w http.ResponseWriter, r *http.Request) {
+	_, c, ok := s.instance(r.PathValue("inst"))
+	db := r.URL.Query().Get("db")
+	if !ok || !dbmigrate.ValidDBName(db) {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	tables, err := dbmigrate.Schema(ctx, c, db)
+	switch {
+	case errors.Is(err, dbmigrate.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, apiStatus{Status: "not_found", Message: "no existe la base " + db})
+	case err != nil:
+		writeJSON(w, http.StatusBadGateway, apiStatus{Status: "error", Message: err.Error()})
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"db": db, "tables": tables, "limited": len(tables) >= dbmigrate.SchemaMaxTables})
+	}
 }

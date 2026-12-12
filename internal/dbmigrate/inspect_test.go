@@ -16,6 +16,13 @@ func TestTextCellAndLike(t *testing.T) {
 	if c := textCell("hola"); c.Cut || c.Text != "hola" {
 		t.Error(c)
 	}
+	// Resultados del editor SQL: textos largos completos hasta ScriptCellMax.
+	if c := cutCell(strings.Repeat("x", 5000), ScriptCellMax); c.Cut || len(c.Text) != 5000 {
+		t.Errorf("celda de script: %d %v", len(c.Text), c.Cut)
+	}
+	if c := cutCell(strings.Repeat("x", ScriptCellMax+1), ScriptCellMax); !c.Cut || len(c.Text) != ScriptCellMax {
+		t.Errorf("celda de script recortada: %d %v", len(c.Text), c.Cut)
+	}
 	if got := escapeLike(`50%_a\b`); got != `50\%\_a\\b` {
 		t.Error(got)
 	}
@@ -190,5 +197,23 @@ func TestInspectMySQL(t *testing.T) {
 	done()
 	if err == nil || !strings.Contains(err.Error(), "READ ONLY") {
 		t.Fatalf("debió rechazar la escritura: %v", err)
+	}
+
+	// Esquema para el editor SQL.
+	sch, err := Schema(ctx, c, "t-explora")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sch) != 2 || sch[0].Name != "gente" || sch[0].View || !sch[1].View || len(sch[0].Columns) != 4 {
+		t.Fatalf("esquema: %+v", sch)
+	}
+	if col := sch[0].Columns[0]; col.Name != "id" || col.Key != "PRI" || !strings.HasPrefix(col.Type, "int") {
+		t.Errorf("columna id: %+v", col)
+	}
+	if sch[0].Columns[1].Key != "MUL" || sch[0].Columns[1].Type != "varchar(50)" {
+		t.Errorf("columna nombre: %+v", sch[0].Columns[1])
+	}
+	if _, err := Schema(ctx, c, "no-existe-xyz"); err != ErrNotFound {
+		t.Errorf("base inexistente: %v", err)
 	}
 }

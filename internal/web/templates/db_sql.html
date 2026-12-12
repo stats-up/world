@@ -1,4 +1,6 @@
 {{define "title"}}SQL · {{.Inst.Name}}{{end}}
+{{define "head"}}<script src="/static/sort.js?v={{.AssetVer}}" defer></script>
+<script src="/static/sql_editor.js?v={{.AssetVer}}" defer></script>{{end}}
 {{define "content"}}
 <nav class="crumbs"><a href="/databases">Bases de datos</a>{{icon "chevron"}}<a href="/databases/x/{{.Inst.Key}}">{{.Inst.Name}}</a>{{icon "chevron"}}<span>SQL</span></nav>
 <div class="page-head"><div class="page-title"><span class="avatar">{{icon "database"}}</span><div>
@@ -8,10 +10,50 @@
 
 {{with .Error}}<div class="flash error">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
 
+<section class="card sql-workbench" id="editor">
+  <form method="post" action="/databases/sql/{{.Inst.Key}}" enctype="multipart/form-data" id="sql-form"
+        data-inst="{{.Inst.Key}}" data-schema="/databases/sql/{{.Inst.Key}}/schema" data-fresh="{{if not .Editor}}1{{end}}">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="sql" value="">
+    <div class="sql-layout">
+      <aside class="sql-side" aria-label="Tablas de la base">
+        <div class="sql-side-head"><strong>Tablas</strong> <span class="muted small" data-side-count></span></div>
+        <input type="search" class="sql-side-filter" placeholder="Buscar tabla o columna" aria-label="Buscar tabla o columna" hidden>
+        <ul class="sql-tree" data-tree></ul>
+        <p class="muted small" data-side-msg>Elige una base para ver sus tablas.</p>
+      </aside>
+      <div class="sql-main">
+        <div class="sql-toolbar">
+          <label class="sql-db">Base
+            <select name="db" data-db><option value="">(ninguna: usa nombres completos o USE)</option>
+              {{range .DBs}}<option{{if eq . $.SelDB}} selected{{end}}>{{.}}</option>{{end}}</select>
+          </label>
+          <span class="muted small sql-keys"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> ejecuta (solo lo seleccionado, si hay) · <kbd>Ctrl</kbd>+<kbd>Espacio</kbd> sugiere</span>
+          <button type="submit" class="primary" data-run>{{icon "play"}} <span>Ejecutar</span></button>
+        </div>
+        <div class="sql-editor">
+          <pre class="sql-hl" aria-hidden="true"><code></code></pre>
+          <textarea name="editor" rows="12" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="SQL"
+            placeholder="SELECT * FROM users WHERE email LIKE '%@gmail.com' LIMIT 20;&#10;UPDATE settings SET value = '1' WHERE name = 'maintenance';">{{.Editor}}</textarea>
+          <ul class="sql-ac" role="listbox" aria-label="Sugerencias" hidden></ul>
+        </div>
+        <details class="sql-options">
+          <summary class="muted small">Opciones: transacción, subir archivo .sql</summary>
+          <div class="stack">
+            <label class="check"><input type="checkbox" name="tx" value="1"{{if .Tx}} checked{{end}}> <span><strong>En una transacción</strong><br><small>Si una sentencia falla, se deshacen los cambios de datos de todo el script. CREATE, ALTER, DROP, TRUNCATE y RENAME no se pueden deshacer en MySQL.</small></span></label>
+            <label>Subir un archivo .sql <input type="file" name="file" accept=".sql,text/plain"><small>Reemplaza lo escrito en el editor. Máximo 4 MB; para respaldos grandes usa Migrar.</small></label>
+          </div>
+        </details>
+        <p class="muted small">Varias sentencias separadas por <code>;</code> (para procedimientos y triggers usa <code>DELIMITER $$</code>). Lo que solo lee se ejecuta al tiro; si algo cambia datos o estructura, primero se muestra una revisión. Hasta {{.RowsLimit}} filas por resultado; tiempo máximo 15 minutos.</p>
+      </div>
+    </div>
+  </form>
+</section>
+
 {{if .Review}}{{with .Plan}}
 <section class="card stack sql-review" id="revision">
   <h2>{{icon "alert"}} Revisa antes de ejecutar</h2>
-  <p>El script tiene <strong>{{len .Statements}} sentencia(s)</strong>; <strong>{{.Writes}}</strong> cambian datos o estructura: {{.Summary}}.
+  <p>{{if $.Partial}}Lo seleccionado{{else}}El script{{end}} tiene <strong>{{len .Statements}} sentencia(s)</strong>; <strong>{{.Writes}}</strong> cambian datos o estructura: {{.Summary}}.
     Se ejecuta{{if $.SelDB}} en <code>{{$.SelDB}}</code>{{else}} sin base por defecto{{end}} con el usuario <code>{{$.Inst.User}}</code>.</p>
   {{with .Dangers}}<div class="flash error">{{icon "alert"}}<div><strong>Cuidado:</strong><ul class="plain-list">{{range .}}<li>{{.}}</li>{{end}}</ul></div></div>{{end}}
   <ol class="sql-list">
@@ -25,6 +67,7 @@
     <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="db" value="{{$.SelDB}}">
     <input type="hidden" name="tx" value="{{if $.Tx}}1{{end}}"><input type="hidden" name="confirmed" value="1">
     <textarea name="sql" hidden>{{$.Script}}</textarea>
+    <textarea name="editor" hidden>{{$.Editor}}</textarea>
     <a class="button ghost" href="#editor">Seguir editando</a>
     <button type="submit" class="danger">{{icon "check"}} Ejecutar</button>
   </form>
@@ -34,46 +77,46 @@
 {{with .Run}}
 <section class="card stack" id="resultado">
   <div class="row"><h2>Resultado</h2>
-    <span class="muted small">{{len .Results}} ejecutada(s){{if .Skipped}} · {{.Skipped}} sin ejecutar{{end}} · {{.Took}}</span></div>
-  {{if .Failed}}<div class="flash error">{{icon "alert"}}<div>Se detuvo en la sentencia de la línea {{.FailedLine}}.{{if .RolledBack}} Se deshizo la transacción: no quedó aplicado ningún cambio de datos (los cambios de estructura sí, si los hubo).{{else}} Lo anterior quedó aplicado.{{end}}</div></div>
+    <span class="muted small">{{if $.Partial}}solo lo seleccionado · {{end}}{{len .Results}} ejecutada(s){{if .Skipped}} · {{.Skipped}} sin ejecutar{{end}} · {{.Took}}</span></div>
+  {{if .Failed}}<div class="flash error">{{icon "alert"}}<div>Se detuvo en la sentencia de la línea {{.FailedLine}}{{if $.Partial}} de lo seleccionado{{end}}.{{if .RolledBack}} Se deshizo la transacción: no quedó aplicado ningún cambio de datos (los cambios de estructura sí, si los hubo).{{else}} Lo anterior quedó aplicado.{{end}}</div></div>
   {{else if .Committed}}<div class="flash ok">{{icon "check"}}<div>Listo: transacción confirmada.</div></div>
   {{else}}<div class="flash ok">{{icon "check"}}<div>Listo.</div></div>{{end}}
-  {{range .Results}}
+  {{range $i, $r := .Results}}
   <div class="sql-result{{if .Err}} failed{{end}}">
     <div class="row"><div><span class="badge{{if .Err}} err{{else if not .Read}} warn{{end}}">{{.Kind}}</span> <span class="muted small">línea {{.Line}} · {{.Took}}</span>
       {{if not .Err}}<span class="muted small"> · {{if .HasRows}}{{num .Total}} fila(s){{if gt .Sets 1}} en {{.Sets}} resultados{{end}}{{else}}{{num .Affected}} fila(s) afectada(s){{if .InsertID}} · último id {{.InsertID}}{{end}}{{end}}{{if .Warnings}} · {{.Warnings}} advertencia(s){{end}}</span>{{end}}</div></div>
     <code class="sql-short">{{.Short}}</code>
     {{with .Err}}<pre class="log short">{{.}}</pre>{{end}}
     {{if .Columns}}
-    <div class="table-wrap"><table class="table data-grid">
-      <thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
-      <tbody>{{range .Rows}}<tr>{{range .}}<td>{{if .Null}}<span class="cell-null">NULL</span>{{else if .Binary}}<span class="cell-null">binario · {{size .Size}}</span>{{else}}<span title="{{.Text}}">{{.Text}}</span>{{if .Cut}}<span class="cell-null">…</span>{{end}}{{end}}</td>{{end}}</tr>{{end}}</tbody>
+    {{if .Rows}}<div class="sql-result-tools">
+      <div class="search">{{icon "search"}}<input type="search" placeholder="Buscar en el resultado" aria-label="Buscar en el resultado" data-filter="#res-{{$i}}"></div>
+      <span class="muted small"><span id="res-{{$i}}-count">{{len .Rows}}</span> de {{len .Rows}} fila(s) · clic en una celda para ver o copiar su contenido</span>
+      <span class="actions">
+        <button type="button" class="ghost small" data-export="tsv" data-table="#res-{{$i}}">Copiar para Excel</button>
+        <button type="button" class="ghost small" data-export="csv" data-table="#res-{{$i}}">Descargar CSV</button>
+      </span>
+    </div>{{end}}
+    <div class="table-wrap"><table class="table data-grid sortable sql-grid" id="res-{{$i}}">
+      <thead><tr>{{range .Columns}}<th data-sort="auto" title="Ordenar">{{.}}</th>{{end}}</tr></thead>
+      <tbody>{{range .Rows}}<tr>{{range .}}{{if .Null}}<td data-v="" data-null><span class="cell-null">NULL</span></td>{{else if .Binary}}<td data-v="" data-binary><span class="cell-null">binario · {{size .Size}}</span></td>{{else}}<td{{if .Cut}} class="cut" data-size="{{.Size}}"{{end}}>{{.Text}}</td>{{end}}{{end}}</tr>{{end}}</tbody>
     </table></div>
-    {{if .More}}<p class="muted small">Se muestran las primeras {{len .Rows}} de {{num .Total}} filas.</p>{{end}}
+    <p class="muted small" id="res-{{$i}}-empty" hidden>Ninguna fila coincide con la búsqueda.</p>
+    {{if .More}}<p class="muted small">Se muestran las primeras {{len .Rows}} de {{num .Total}} filas (copiar y exportar incluyen solo estas).</p>{{end}}
     {{end}}
   </div>
   {{end}}
 </section>
 {{end}}
 
-<section class="card stack" id="editor">
-  <h2>{{icon "file"}} Script</h2>
-  <form method="post" action="/databases/sql/{{.Inst.Key}}" enctype="multipart/form-data" class="stack">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <div class="cols">
-      <label>Base
-        <select name="db"><option value="">(ninguna: usa nombres completos o USE)</option>
-          {{range .DBs}}<option{{if eq . $.SelDB}} selected{{end}}>{{.}}</option>{{end}}</select>
-      </label>
-      <label>O sube un archivo .sql <input type="file" name="file" accept=".sql,text/plain"><small>Reemplaza lo escrito abajo. Máximo 4 MB; para respaldos grandes usa Migrar.</small></label>
-    </div>
-    <label>SQL
-      <textarea name="sql" rows="14" class="mono" spellcheck="false" placeholder="SELECT * FROM users WHERE email LIKE '%@gmail.com' LIMIT 20;&#10;UPDATE settings SET value = '1' WHERE name = 'maintenance';">{{.Script}}</textarea>
-      <small>Varias sentencias separadas por <code>;</code>. Para procedimientos y triggers usa <code>DELIMITER $$</code> como en el cliente mysql.</small>
-    </label>
-    <label class="check"><input type="checkbox" name="tx" value="1"{{if .Tx}} checked{{end}}> <span><strong>En una transacción</strong><br><small>Si una sentencia falla, se deshacen los cambios de datos de todo el script. CREATE, ALTER, DROP, TRUNCATE y RENAME no se pueden deshacer en MySQL.</small></span></label>
-    <p class="muted small">Las consultas que solo leen se ejecutan al tiro. Si el script cambia algo, primero se muestra una revisión y se pide confirmación. Se muestran hasta {{.RowsLimit}} filas por resultado; tiempo máximo 15 minutos.</p>
-    <div class="actions"><button type="submit" class="primary">{{icon "check"}} Ejecutar</button></div>
-  </form>
-</section>
+<dialog class="cell-dialog" id="cell-dialog" aria-labelledby="cell-dialog-title">
+  <div class="row"><div><strong id="cell-dialog-title"></strong> <span class="muted small" data-cell-meta></span></div>
+    <button type="button" class="ghost small" data-cell-close aria-label="Cerrar">✕</button></div>
+  <pre class="cell-full" data-cell-text></pre>
+  <p class="muted small" data-cell-cut hidden></p>
+  <div class="actions">
+    <button type="button" class="ghost" data-cell-json hidden>Formatear JSON</button>
+    <button type="button" class="primary" data-cell-copy>Copiar</button>
+    <button type="button" class="ghost" data-cell-close>Cerrar</button>
+  </div>
+</dialog>
 {{end}}

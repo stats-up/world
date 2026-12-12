@@ -323,12 +323,14 @@ func TestSQLPageRenders(t *testing.T) {
 	plan := dbmigrate.Plan(stmts)
 	inst := &dbInstanceView{Key: "main", Name: "MainDB", User: "dbmasteruser"}
 	run := &dbmigrate.ScriptRun{RolledBack: true, Skipped: 1, Results: []dbmigrate.StatementResult{
-		{Statement: stmts[0], HasRows: true, Columns: []string{"1"}, Rows: [][]dbmigrate.Cell{{{Text: "1"}}}, Total: 1, Sets: 1},
+		{Statement: stmts[0], HasRows: true, Columns: []string{"1", "nota"}, Rows: [][]dbmigrate.Cell{{{Text: "1"}, {Text: "texto largo", Cut: true, Size: 90000}}}, Total: 1, Sets: 1},
 		{Statement: stmts[1], Err: "Error 1146 (42S02): Table 'tienda.t' doesn't exist"}}}
 	for name, d := range map[string]data{
 		"editor": {"Inst": inst, "Tab": "sql", "DBs": []string{"tienda"}, "SelDB": "tienda", "Tx": true, "RowsLimit": 500},
-		"review": {"Inst": inst, "Tab": "sql", "SelDB": "tienda", "Tx": true, "Plan": plan, "Review": true, "Script": "SELECT 1;\nUPDATE t SET a = 1;\nDROP TABLE x;"},
-		"run":    {"Inst": inst, "Tab": "sql", "SelDB": "tienda", "Tx": true, "Plan": plan, "Run": run},
+		"review": {"Inst": inst, "Tab": "sql", "SelDB": "tienda", "Tx": true, "Plan": plan, "Review": true, "Script": "SELECT 1;\nUPDATE t SET a = 1;\nDROP TABLE x;",
+			"Editor": "-- otras consultas\nSELECT 1;\nUPDATE t SET a = 1;\nDROP TABLE x;", "Partial": true},
+		"run": {"Inst": inst, "Tab": "sql", "SelDB": "tienda", "Tx": true, "Plan": plan, "Run": run,
+			"Script": "SELECT 1;", "Editor": "SELECT * FROM users WHERE id = 3;\nSELECT 1;", "Partial": true},
 	} {
 		d["CSRF"] = "tok"
 		var out strings.Builder
@@ -337,9 +339,14 @@ func TestSQLPageRenders(t *testing.T) {
 		}
 		html := out.String()
 		want := map[string][]string{
-			"editor": {`enctype="multipart/form-data"`, `<option selected>tienda</option>`, `name="tx" value="1" checked`, `class="active" aria-current="page"`},
-			"review": {"Revisa antes de ejecutar", "1 UPDATE, 1 DROP TABLE", "línea 3: DROP TABLE", `name="confirmed" value="1"`, "data-confirm=", "UPDATE t SET a = 1;"},
-			"run":    {"Se detuvo en la sentencia de la línea 2", "Se deshizo la transacción", "doesn&#39;t exist", "1 sin ejecutar", "<th>1</th>"},
+			"editor": {`enctype="multipart/form-data"`, `<option selected>tienda</option>`, `name="tx" value="1" checked`, `class="active" aria-current="page"`,
+				`data-schema="/databases/sql/main/schema"`, `data-fresh="1"`, `/static/sql_editor.js`},
+			"review": {"Revisa antes de ejecutar", "Lo seleccionado tiene", "1 UPDATE, 1 DROP TABLE", "línea 3: DROP TABLE", `name="confirmed" value="1"`, "data-confirm=",
+				"<textarea name=\"sql\" hidden>SELECT 1;\nUPDATE t SET a = 1;", "<textarea name=\"editor\" hidden>-- otras consultas"},
+			// El editor conserva todo lo escrito aunque se haya ejecutado solo una parte.
+			"run": {"Se detuvo en la sentencia de la línea 2 de lo seleccionado", "Se deshizo la transacción", "doesn&#39;t exist", "1 sin ejecutar",
+				`<th data-sort="auto" title="Ordenar">1</th>`, "solo lo seleccionado", `data-fresh=""`, ">SELECT * FROM users WHERE id = 3;\nSELECT 1;</textarea>",
+				`<td class="cut" data-size="90000">texto largo</td>`, `data-export="csv" data-table="#res-0"`, `id="cell-dialog"`},
 		}[name]
 		for _, w := range want {
 			if !strings.Contains(html, w) {

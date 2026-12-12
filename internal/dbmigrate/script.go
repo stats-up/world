@@ -17,6 +17,11 @@ const (
 	MaxScriptBytes  = 4 << 20
 	MaxStatements   = 2000
 	ScriptRowsLimit = 500 // filas que se muestran por resultado
+	// Textos de los resultados: completos hasta ScriptCellMax caracteres (se ven al hacer clic en la
+	// celda), mientras el resultado no pase de ScriptTextBudget bytes; después se recortan como en la
+	// grilla de datos, para que la página no pese demasiado.
+	ScriptCellMax    = 20000
+	ScriptTextBudget = 3 << 20
 )
 
 // Statement es una sentencia del script.
@@ -451,6 +456,7 @@ func readResultSet(rows *sql.Rows, r *StatementResult) error {
 			r.Columns = append(r.Columns, ct.Name())
 		}
 	}
+	budget := ScriptTextBudget
 	raw := make([]sql.RawBytes, len(cols))
 	ptrs := make([]any, len(cols))
 	for i := range raw {
@@ -475,7 +481,15 @@ func readResultSet(rows *sql.Rows, r *StatementResult) error {
 			case binaryType(cols[i].DatabaseTypeName()):
 				row[i] = Cell{Binary: true, Size: int64(len(v))}
 			default:
-				row[i] = textCell(string(v))
+				limit := ScriptCellMax
+				if budget <= 0 {
+					limit = cellMax
+				}
+				row[i] = cutCell(string(v), limit)
+				budget -= len(row[i].Text)
+				if row[i].Cut {
+					row[i].Size = int64(len(v))
+				}
 			}
 		}
 		r.Rows = append(r.Rows, row)

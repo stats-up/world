@@ -1,25 +1,33 @@
-// Ordena las tablas .sortable al hacer clic en un encabezado con data-sort ("num" o "text").
-// El valor de cada celda sale de data-v (o de su texto).
+// Ordena las tablas .sortable al hacer clic en un encabezado con data-sort ("num", "text" o "auto":
+// números si los dos valores lo son, si no texto). El valor de cada celda sale de data-v (o de su texto).
+const isNum = (s) => /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(s);
 document.addEventListener("click", (ev) => {
   const th = ev.target.closest("table.sortable th[data-sort]");
   if (!th) return;
   const table = th.closest("table");
   const col = Array.from(th.parentNode.children).indexOf(th);
-  const num = th.dataset.sort === "num";
+  const mode = th.dataset.sort;
   const asc = th.getAttribute("aria-sort") === "descending";
   table.querySelectorAll("th[aria-sort]").forEach((h) => h.removeAttribute("aria-sort"));
   th.setAttribute("aria-sort", asc ? "ascending" : "descending");
-  const val = (tr) => {
+  const raw = (tr) => {
     const td = tr.children[col];
-    const v = td ? (td.dataset.v ?? td.textContent.trim()) : "";
-    return num ? parseFloat(v) || 0 : v.toLowerCase();
+    return td ? (td.dataset.v ?? td.textContent.trim()) : "";
+  };
+  const cmp = (x, y) => {
+    if (mode === "num") return (parseFloat(x) || 0) - (parseFloat(y) || 0);
+    if (mode === "auto") {
+      if (x === "" || y === "") return (x === "" ? -1 : 0) + (y === "" ? 1 : 0); // NULL primero
+      if (isNum(x) && isNum(y)) return parseFloat(x) - parseFloat(y);
+    }
+    return x.toLowerCase().localeCompare(y.toLowerCase(), "es", { numeric: mode === "auto" });
   };
   const body = table.tBodies[0];
   const rows = Array.from(body.rows);
+  const vals = new Map(rows.map((r) => [r, raw(r)]));
   rows.sort((a, b) => {
-    const x = val(a), y = val(b);
-    const c = num ? x - y : x.localeCompare(y, "es");
+    const c = cmp(vals.get(a), vals.get(b));
     return asc ? c : -c;
   });
-  rows.forEach((r) => body.appendChild(r));
+  body.append(...rows);
 });

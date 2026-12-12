@@ -507,15 +507,18 @@ func Rows(ctx context.Context, c Conn, db, table string, q RowQuery) (*TableDeta
 	return t, out, more, nil
 }
 
-func textCell(s string) Cell {
+func textCell(s string) Cell { return cutCell(s, cellMax) }
+
+// cutCell deja el texto en max caracteres como mucho.
+func cutCell(s string, max int) Cell {
 	if !utf8.ValidString(s) {
 		s = strings.ToValidUTF8(s, "�")
 	}
-	if utf8.RuneCountInString(s) <= cellMax {
+	if utf8.RuneCountInString(s) <= max {
 		return Cell{Text: s}
 	}
 	r := []rune(s)
-	return Cell{Text: string(r[:cellMax]), Cut: true}
+	return Cell{Text: string(r[:max]), Cut: true}
 }
 
 func escapeLike(s string) string {
