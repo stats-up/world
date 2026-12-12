@@ -204,14 +204,19 @@ func TestInspectMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sch) != 2 || sch[0].Name != "gente" || sch[0].View || !sch[1].View || len(sch[0].Columns) != 4 {
+	byName := map[string]SchemaTable{}
+	for _, st := range sch {
+		byName[st.Name] = st
+	}
+	gente, vista := byName["gente"], byName["v_gente"]
+	if len(sch) != 5 || gente.View || !vista.View || len(gente.Columns) != 4 || len(vista.Columns) != 2 {
 		t.Fatalf("esquema: %+v", sch)
 	}
-	if col := sch[0].Columns[0]; col.Name != "id" || col.Key != "PRI" || !strings.HasPrefix(col.Type, "int") {
+	if col := gente.Columns[0]; col.Name != "id" || col.Key != "PRI" || !strings.HasPrefix(col.Type, "int") {
 		t.Errorf("columna id: %+v", col)
 	}
-	if sch[0].Columns[1].Key != "MUL" || sch[0].Columns[1].Type != "varchar(50)" {
-		t.Errorf("columna nombre: %+v", sch[0].Columns[1])
+	if gente.Columns[1].Key != "MUL" || gente.Columns[1].Type != "varchar(50)" {
+		t.Errorf("columna nombre: %+v", gente.Columns[1])
 	}
 	if _, err := Schema(ctx, c, "no-existe-xyz"); err != ErrNotFound {
 		t.Errorf("base inexistente: %v", err)
