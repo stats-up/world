@@ -1,6 +1,7 @@
 {{define "title"}}SQL · {{.Inst.Name}}{{end}}
 {{define "head"}}<script src="/static/sort.js?v={{.AssetVer}}" defer></script>
-<script src="/static/sql_editor.js?v={{.AssetVer}}" defer></script>{{end}}
+<script src="/static/sql_editor.js?v={{.AssetVer}}" defer></script>
+<script src="/static/data_grid.js?v={{.AssetVer}}" defer></script>{{end}}
 {{define "content"}}
 <nav class="crumbs"><a href="/databases">Bases de datos</a>{{icon "chevron"}}<a href="/databases/x/{{.Inst.Key}}">{{.Inst.Name}}</a>{{icon "chevron"}}<span>SQL</span></nav>
 <div class="page-head"><div class="page-title"><span class="avatar">{{icon "database"}}</span><div>
@@ -81,7 +82,7 @@
   {{if .Failed}}<div class="flash error">{{icon "alert"}}<div>Se detuvo en la sentencia de la línea {{.FailedLine}}{{if $.Partial}} de lo seleccionado{{end}}.{{if .RolledBack}} Se deshizo la transacción: no quedó aplicado ningún cambio de datos (los cambios de estructura sí, si los hubo).{{else}} Lo anterior quedó aplicado.{{end}}</div></div>
   {{else if .Committed}}<div class="flash ok">{{icon "check"}}<div>Listo: transacción confirmada.</div></div>
   {{else}}<div class="flash ok">{{icon "check"}}<div>Listo.</div></div>{{end}}
-  {{range $i, $r := .Results}}
+  {{range $i, $r := .Results}}{{$e := editOf $.Edits $i}}{{$ed := and $e $e.Editable}}
   <div class="sql-result{{if .Err}} failed{{end}}">
     <div class="row"><div><span class="badge{{if .Err}} err{{else if not .Read}} warn{{end}}">{{.Kind}}</span> <span class="muted small">línea {{.Line}} · {{.Took}}</span>
       {{if not .Err}}<span class="muted small"> · {{if .HasRows}}{{num .Total}} fila(s){{if gt .Sets 1}} en {{.Sets}} resultados{{end}}{{else}}{{num .Affected}} fila(s) afectada(s){{if .InsertID}} · último id {{.InsertID}}{{end}}{{end}}{{if .Warnings}} · {{.Warnings}} advertencia(s){{end}}</span>{{end}}</div></div>
@@ -90,15 +91,16 @@
     {{if .Columns}}
     {{if .Rows}}<div class="sql-result-tools">
       <div class="search">{{icon "search"}}<input type="search" placeholder="Buscar en el resultado" aria-label="Buscar en el resultado" data-filter="#res-{{$i}}"></div>
-      <span class="muted small"><span id="res-{{$i}}-count">{{len .Rows}}</span> de {{len .Rows}} fila(s) · clic en una celda para ver o copiar su contenido</span>
+      <span class="muted small"><span id="res-{{$i}}-count">{{len .Rows}}</span> de {{len .Rows}} fila(s) · clic en una celda para ver, copiar{{if $ed}} o editar{{end}} su contenido</span>
+      {{if $ed}}<span class="badge ok" title="Haz clic en una celda y luego en Editar">{{icon "edit"}} editable · {{$e.Table}} ({{$e.Key}})</span>{{end}}
       <span class="actions">
         <button type="button" class="ghost small" data-export="tsv" data-table="#res-{{$i}}">Copiar para Excel</button>
-        <button type="button" class="ghost small" data-export="csv" data-table="#res-{{$i}}">Descargar CSV</button>
+        <button type="button" class="ghost small" data-export="csv" data-table="#res-{{$i}}" data-name="resultado{{with $.SelDB}}-{{.}}{{end}}">Descargar CSV</button>
       </span>
     </div>{{end}}
-    <div class="table-wrap"><table class="table data-grid sortable sql-grid" id="res-{{$i}}">
-      <thead><tr>{{range .Columns}}<th data-sort="auto" title="Ordenar">{{.}}</th>{{end}}</tr></thead>
-      <tbody>{{range .Rows}}<tr>{{range .}}{{if .Null}}<td data-v="" data-null><span class="cell-null">NULL</span></td>{{else if .Binary}}<td data-v="" data-binary><span class="cell-null">binario · {{size .Size}}</span></td>{{else}}<td{{if .Cut}} class="cut" data-size="{{.Size}}"{{end}}>{{.Text}}</td>{{end}}{{end}}</tr>{{end}}</tbody>
+    <div class="table-wrap"><table class="table data-grid sortable sql-grid cell-grid" id="res-{{$i}}" data-inst="{{$.Inst.Key}}"{{if $ed}} data-edit="{{$e.JSON}}"{{else if $e}} data-edit-reason="{{$e.Reason}}"{{end}}>
+      <thead><tr>{{range .Columns}}<th data-sort="auto" data-name="{{.}}" title="Ordenar">{{.}}</th>{{end}}</tr></thead>
+      <tbody>{{range .Rows}}<tr{{if $ed}}{{with $e.RowKey .}} data-k="{{.}}"{{end}}{{end}}>{{range .}}{{if .Null}}<td data-v="" data-null><span class="cell-null">NULL</span></td>{{else if .Binary}}<td data-v="" data-binary><span class="cell-null">binario · {{size .Size}}</span></td>{{else}}<td{{if .Cut}} class="cut" data-size="{{.Size}}"{{end}}>{{.Text}}</td>{{end}}{{end}}</tr>{{end}}</tbody>
     </table></div>
     <p class="muted small" id="res-{{$i}}-empty" hidden>Ninguna fila coincide con la búsqueda.</p>
     {{if .More}}<p class="muted small">Se muestran las primeras {{len .Rows}} de {{num .Total}} filas (copiar y exportar incluyen solo estas).</p>{{end}}
@@ -108,15 +110,5 @@
 </section>
 {{end}}
 
-<dialog class="cell-dialog" id="cell-dialog" aria-labelledby="cell-dialog-title">
-  <div class="row"><div><strong id="cell-dialog-title"></strong> <span class="muted small" data-cell-meta></span></div>
-    <button type="button" class="ghost small" data-cell-close aria-label="Cerrar">✕</button></div>
-  <pre class="cell-full" data-cell-text></pre>
-  <p class="muted small" data-cell-cut hidden></p>
-  <div class="actions">
-    <button type="button" class="ghost" data-cell-json hidden>Formatear JSON</button>
-    <button type="button" class="primary" data-cell-copy>Copiar</button>
-    <button type="button" class="ghost" data-cell-close>Cerrar</button>
-  </div>
-</dialog>
+{{template "cell_dialog" .}}
 {{end}}

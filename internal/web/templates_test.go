@@ -186,7 +186,10 @@ func TestDatabasePagesRender(t *testing.T) {
 				Indexes: []dbmigrate.Index{{Name: "PRIMARY", Unique: true, Columns: "id"}}},
 			"Rows": []dbmigrate.Row{{Key: `["51"]`, Label: "id = 51", Cells: []dbmigrate.Cell{{Text: "51"}, {Text: "Ana <b>", Cut: true}, {Binary: true, Size: 2048}}},
 				{Key: `["52"]`, Label: "id = 52", Cells: []dbmigrate.Cell{{Text: "52"}, {Null: true}, {Null: true}}}},
-			"More": true, "To": 52, "DeleteWarning": "También se eliminan, en cascada, sus registros relacionados en orders."},
+			"More": true, "To": 52, "DeleteWarning": "También se eliminan, en cascada, sus registros relacionados en orders.",
+			"Edit": dbmigrate.TableEditInfo(&dbmigrate.TableDetail{TableSummary: dbmigrate.TableSummary{Name: "users", Type: "BASE TABLE"}, DB: "cliente_db",
+				Columns: []dbmigrate.Column{{Name: "id", Type: "int", DataType: "int", Key: "PRI"}, {Name: "name", Type: "text", DataType: "text"}, {Name: "foto", DataType: "blob"}},
+				Indexes: []dbmigrate.Index{{Name: "PRIMARY", Unique: true, Columns: "id"}}})},
 		"db_table#sinclave": {"Inst": &dbInstanceView{Key: "main", Name: "MainDB"}, "DB": "d", "Base": "/databases/x/main/d/log", "Q": tableQuery{Tab: "datos", RowQuery: dbmigrate.RowQuery{Limit: 50}},
 			"Table": &dbmigrate.TableDetail{TableSummary: dbmigrate.TableSummary{Name: "log", Type: "BASE TABLE"}, DB: "d", Columns: []dbmigrate.Column{{Name: "msg", DataType: "varchar"}}},
 			"Rows":  []dbmigrate.Row{{Cells: []dbmigrate.Cell{{Text: "hola"}}}}, "To": 1},
@@ -221,7 +224,8 @@ func TestDatabasePagesRender(t *testing.T) {
 			"db_database":       {`href="/databases/x/main/cliente_db/users"`, "vista", "2 KB", `href="/databases/users/main?db=cliente_db#nuevo"`, `name="back_db" value="cliente_db"`, `value="cliente\_db"`, "Solo lectura", `value="app_tienda|%"`, "dbmasteruser</code> (administrador)", "data-confirm="},
 			"db_table": {"Ana &lt;b&gt;", "binario · 2 KB", "NULL", "Filas 51–52", "Siguientes", "Anteriores", "?fc=name&amp;fv=ana&amp;o=id", "Quitar filtro",
 				`action="/databases/x/main/cliente_db/users/delete"`, `name="k" value="[&#34;51&#34;]"`, "¿Eliminar este registro?", "Se elimina el registro id = 51 de la tabla users (cliente_db en MainDB)",
-				"en cascada, sus registros relacionados en orders", `form="del-sel"`, `name="back" value="/databases/x/main/cliente_db/users?fc=name&amp;fv=ana&amp;o=id&amp;p=50"`, "db_table.js"},
+				"en cascada, sus registros relacionados en orders", `form="del-sel"`,
+				`<tr data-k="[&#34;51&#34;]">`, `data-edit="{&#34;db&#34;:&#34;cliente_db&#34;`, `<td class="cut">Ana &lt;b&gt;</td>`, `id="cell-dialog"`, "data_grid.js", `name="back" value="/databases/x/main/cliente_db/users?fc=name&amp;fv=ana&amp;o=id&amp;p=50"`, "db_table.js"},
 			"db_table#sinclave":   {"no tiene clave primaria"},
 			"db_table#estructura": {"Definición SQL", "CREATE VIEW v AS select 1", "PRIMARY", "PK"},
 			"db_users": {`action="/databases/users/main/password"`, "¿Generar una contraseña nueva para app_cliente?", `name="db" value="cliente\_db"`,
@@ -330,6 +334,7 @@ func TestSQLPageRenders(t *testing.T) {
 		"review": {"Inst": inst, "Tab": "sql", "SelDB": "tienda", "Tx": true, "Plan": plan, "Review": true, "Script": "SELECT 1;\nUPDATE t SET a = 1;\nDROP TABLE x;",
 			"Editor": "-- otras consultas\nSELECT 1;\nUPDATE t SET a = 1;\nDROP TABLE x;", "Partial": true},
 		"run": {"Inst": inst, "Tab": "sql", "SelDB": "tienda", "Tx": true, "Plan": plan, "Run": run,
+			"Edits": []*dbmigrate.EditInfo{{Reason: "solo se editan resultados de un SELECT simple de una tabla"}},
 			"Script": "SELECT 1;", "Editor": "SELECT * FROM users WHERE id = 3;\nSELECT 1;", "Partial": true},
 	} {
 		d["CSRF"] = "tok"
@@ -345,7 +350,7 @@ func TestSQLPageRenders(t *testing.T) {
 				"<textarea name=\"sql\" hidden>SELECT 1;\nUPDATE t SET a = 1;", "<textarea name=\"editor\" hidden>-- otras consultas"},
 			// El editor conserva todo lo escrito aunque se haya ejecutado solo una parte.
 			"run": {"Se detuvo en la sentencia de la línea 2 de lo seleccionado", "Se deshizo la transacción", "doesn&#39;t exist", "1 sin ejecutar",
-				`<th data-sort="auto" title="Ordenar">1</th>`, "solo lo seleccionado", `data-fresh=""`, ">SELECT * FROM users WHERE id = 3;\nSELECT 1;</textarea>",
+				`<th data-sort="auto" data-name="1" title="Ordenar">1</th>`, `data-edit-reason="solo se editan resultados`, "ver, copiar su contenido", "solo lo seleccionado", `data-fresh=""`, ">SELECT * FROM users WHERE id = 3;\nSELECT 1;</textarea>",
 				`<td class="cut" data-size="90000">texto largo</td>`, `data-export="csv" data-table="#res-0"`, `id="cell-dialog"`},
 		}[name]
 		for _, w := range want {

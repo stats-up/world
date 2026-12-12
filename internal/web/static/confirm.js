@@ -39,10 +39,16 @@
       if (window.confirm(text ? title + '\n\n' + text : title)) go();
       return;
     }
+    // Los saltos de línea del texto se respetan (ej: "Antes: … / Después: …").
+    var body = document.createElement('div');
+    body.className = 'swal-text';
+    body.textContent = text;
     window.Swal.fire({
       icon: 'warning',
       title: title,
-      text: text,
+      html: text ? body : undefined,
+      // Dentro de un <dialog> abierto, el aviso va en el mismo dialog para quedar por encima.
+      target: form.closest('dialog[open]') || 'body',
       showCancelButton: true,
       confirmButtonText: button,
       cancelButtonText: 'Cancelar',

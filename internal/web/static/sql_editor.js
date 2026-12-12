@@ -3,8 +3,8 @@
 //   - autocompletado de tablas, columnas, palabras clave y funciones (Ctrl+Espacio lo abre);
 //   - Ctrl+Enter ejecuta (solo lo seleccionado, si hay);
 //   - panel lateral con las tablas de la base;
-//   - borrador guardado en el navegador;
-//   - resultados: clic en una celda para ver o copiar el texto, copiar para Excel y CSV.
+//   - borrador guardado en el navegador.
+// Los resultados (ver, copiar, editar celdas y exportar) están en data_grid.js.
 (function () {
   "use strict";
   const form = document.getElementById("sql-form");
@@ -473,109 +473,4 @@
   syncSize();
   loadSchema();
   if (!document.getElementById("resultado") && !document.getElementById("revision")) ta.focus();
-
-  // --- Resultados ---
-  const dialog = document.getElementById("cell-dialog");
-  const dText = dialog.querySelector("[data-cell-text]");
-  const dTitle = dialog.querySelector("#cell-dialog-title");
-  const dMeta = dialog.querySelector("[data-cell-meta]");
-  const dCut = dialog.querySelector("[data-cell-cut]");
-  const dJSON = dialog.querySelector("[data-cell-json]");
-  const dCopy = dialog.querySelector("[data-cell-copy]");
-  let cellText = "";
-  const fmt = (n) => n.toLocaleString("es-CL");
-
-  document.addEventListener("click", (e) => {
-    const td = e.target.closest(".sql-grid tbody td");
-    if (!td || td.hasAttribute("data-null") || td.hasAttribute("data-binary")) return;
-    if (String(window.getSelection()).length) return; // estaba seleccionando texto
-    const table = td.closest("table");
-    const col = Array.from(td.parentNode.children).indexOf(td);
-    const th = table.tHead.rows[0].cells[col];
-    cellText = td.textContent;
-    dTitle.textContent = th ? th.textContent : "";
-    dMeta.textContent = "fila " + (td.parentNode.sectionRowIndex + 1) + " · " + fmt(cellText.length) + " caracteres";
-    dText.textContent = cellText;
-    dText.classList.remove("json");
-    const cut = td.classList.contains("cut");
-    dCut.hidden = !cut;
-    if (cut) dCut.textContent = "El valor completo pesa " + fmt(+td.dataset.size) + " bytes; aquí se muestran los primeros " +
-      fmt(cellText.length) + " caracteres. Para verlo entero, usa SUBSTRING en la consulta.";
-    let json = null;
-    if (/^\s*[\[{]/.test(cellText)) {
-      try { json = JSON.stringify(JSON.parse(cellText), null, 2); } catch (_) {}
-    }
-    dJSON.hidden = !json;
-    dJSON.textContent = "Formatear JSON";
-    dJSON.onclick = () => {
-      const pretty = !dText.classList.contains("json");
-      dText.textContent = pretty ? json : cellText;
-      dText.classList.toggle("json", pretty);
-      dJSON.textContent = pretty ? "Ver original" : "Formatear JSON";
-    };
-    dCopy.textContent = "Copiar";
-    dialog.showModal();
-  });
-  dCopy.addEventListener("click", () => copy(dText.textContent, dCopy));
-  dialog.querySelectorAll("[data-cell-close]").forEach((b) => b.addEventListener("click", () => dialog.close()));
-  dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) dialog.close(); // clic fuera del cuadro
-  });
-
-  // Copiar al portapapeles (con alternativa si el panel se abrió por http://IP:puerto).
-  function copy(text, btn) {
-    const done = () => {
-      if (!btn) return;
-      const prev = btn.textContent;
-      btn.textContent = "Copiado ✓";
-      setTimeout(() => (btn.textContent = prev), 1500);
-    };
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(done, () => fallback(text) && done());
-    } else if (fallback(text)) done();
-  }
-  function fallback(text) {
-    const t = document.createElement("textarea");
-    t.value = text;
-    t.setAttribute("readonly", "");
-    t.className = "sql-copy-buffer";
-    (dialog.open ? dialog : document.body).appendChild(t);
-    t.select();
-    let ok = false;
-    try { ok = document.execCommand("copy"); } catch (_) {}
-    t.remove();
-    return ok;
-  }
-
-  // Exportar lo que se ve (respeta búsqueda y orden).
-  function tableData(table) {
-    const head = Array.from(table.tHead.rows[0].cells).map((th) => th.textContent);
-    const rows = Array.from(table.tBodies[0].rows).filter((tr) => !tr.hidden).map((tr) =>
-      Array.from(tr.cells).map((td) => (td.hasAttribute("data-null") || td.hasAttribute("data-binary") ? null : td.textContent)));
-    return { head, rows };
-  }
-  document.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-export]");
-    if (!btn) return;
-    const table = document.querySelector(btn.dataset.table);
-    if (!table) return;
-    const { head, rows } = tableData(table);
-    if (btn.dataset.export === "tsv") {
-      const cell = (v) => (v === null ? "" : /[\t\n\r"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
-      copy([head].concat(rows).map((r) => r.map(cell).join("\t")).join("\r\n"), btn);
-      return;
-    }
-    const cell = (v) => (v === null ? "" : /[",\n\r]/.test(v) || /^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
-    const csv = "﻿" + [head].concat(rows).map((r) => r.map(cell).join(",")).join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const db = dbSelect.value ? dbSelect.value + "-" : "";
-    a.download = "resultado-" + db + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "") + ".csv";
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(a.href);
-      a.remove();
-    }, 1000);
-  });
 })();

@@ -1,0 +1,27 @@
+{{define "cell_dialog"}}
+<dialog class="cell-dialog" id="cell-dialog" aria-labelledby="cell-dialog-title">
+  <div class="row"><div><strong id="cell-dialog-title"></strong> <span class="muted small" data-cell-meta></span></div>
+    <button type="button" class="ghost small" data-cell-close aria-label="Cerrar">✕</button></div>
+  <div data-cell-view>
+    <pre class="cell-full" data-cell-text></pre>
+  </div>
+  <form data-cell-form hidden data-confirm="¿Guardar el cambio?" data-confirm-button="Sí, guardar">
+    <textarea class="mono cell-edit" rows="6" spellcheck="false" aria-label="Valor nuevo" data-cell-input></textarea>
+    <div class="cell-edit-foot">
+      <label class="check small" data-cell-null-label><input type="checkbox" data-cell-null> Guardar como NULL</label>
+      <span class="muted small cell-before" data-cell-before></span>
+    </div>
+  </form>
+  <p class="small cell-note" data-cell-note hidden></p>
+  <div class="actions" data-cell-actions-view>
+    <button type="button" class="ghost" data-cell-json hidden>Formatear JSON</button>
+    <button type="button" class="ghost" data-cell-edit hidden>{{icon "edit"}} Editar</button>
+    <button type="button" class="primary" data-cell-copy>Copiar</button>
+    <button type="button" class="ghost" data-cell-close>Cerrar</button>
+  </div>
+  <div class="actions" data-cell-actions-edit hidden>
+    <button type="button" class="ghost" data-cell-cancel>Cancelar</button>
+    <button type="button" class="primary" data-cell-save>{{icon "check"}} Guardar</button>
+  </div>
+</dialog>
+{{end}}

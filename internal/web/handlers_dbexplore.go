@@ -376,6 +376,9 @@ func (s *Server) dbExploreTable(w http.ResponseWriter, r *http.Request) {
 	}
 	d["Table"] = t
 	d["DeleteWarning"] = deleteWarning(t)
+	if d["Rows"] != nil && t.Columns != nil {
+		d["Edit"] = dbmigrate.TableEditInfo(t)
+	}
 	s.render(w, r, "db_table", d)
 }
 

@@ -559,9 +559,11 @@ kbd { font-family: var(--mono); font-size: .72rem; padding: .05rem .3rem; border
 .sql-grid th[data-sort] { cursor: pointer; user-select: none; }
 .sql-grid th[aria-sort=ascending]::after { content: " ▲"; font-size: .7em; color: var(--muted); }
 .sql-grid th[aria-sort=descending]::after { content: " ▼"; font-size: .7em; color: var(--muted); }
-.sql-grid tbody td:not([data-null]):not([data-binary]) { cursor: pointer; }
-.sql-grid tbody td:not([data-null]):not([data-binary]):hover { background: var(--accent-soft); }
-.sql-grid td.cut::after { content: "…"; color: var(--muted); }
+.cell-grid tbody td:not([data-binary]):not(.sel):not(.num) { cursor: pointer; }
+.cell-grid tbody td:not([data-binary]):not(.sel):not(.num):hover { background: var(--accent-soft); }
+.cell-grid td.cut::after { content: "…"; color: var(--muted); }
+.cell-grid td.cell-saved { animation: cell-saved 2.4s ease-out; }
+@keyframes cell-saved { 0%, 40% { background: var(--ok-bg); color: var(--ok); } 100% { background: transparent; } }
 .cell-dialog { width: min(760px, calc(100vw - 2rem)); max-height: calc(100vh - 3rem); padding: 1.1rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
 .cell-dialog[open] { display: flex; flex-direction: column; gap: .75rem; }
@@ -570,7 +572,17 @@ kbd { font-family: var(--mono); font-size: .72rem; padding: .05rem .3rem; border
 .cell-full { margin: 0; padding: .75rem .85rem; max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: .82rem; font-weight: 400;
   background: var(--code-bg); border-radius: var(--radius-sm); }
 .cell-dialog .actions { justify-content: flex-end; }
-.sql-copy-buffer { position: fixed; top: 0; left: -9999px; opacity: 0; }
+.cell-full.is-null { color: var(--muted); font-style: italic; }
+.cell-edit { width: 100%; min-height: 8rem; max-height: 55vh; font-size: .82rem; line-height: 1.5; }
+.cell-edit:disabled { opacity: .5; }
+.cell-edit-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; margin-top: .5rem; }
+.cell-before { overflow-wrap: anywhere; }
+.cell-note { margin: 0; overflow-wrap: anywhere; }
+.cell-note.muted { color: var(--muted); }
+.cell-note.ok { color: var(--ok); }
+.cell-note.err { color: var(--err); }
+.swal-text { white-space: pre-line; overflow-wrap: anywhere; text-align: left; }
+.copy-buffer { position: fixed; top: 0; left: -9999px; opacity: 0; }
 
 @container (max-width: 760px) {
   .sql-layout { grid-template-columns: 1fr; }

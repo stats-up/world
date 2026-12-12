@@ -165,6 +165,13 @@ var funcs = template.FuncMap{
 	// qs codifica un valor para la query de atributos que html/template no trata como URL (hx-get).
 	"qs": func(s string) string { return strings.ReplaceAll(url.QueryEscape(s), "+", "%20") },
 	"gb": func(b int64) string { return strconv.FormatFloat(float64(b)/(1<<30), 'f', 1, 64) + " GB" },
+	// editOf: información de edición del resultado i de la pestaña SQL (nil si no hay).
+	"editOf": func(list []*dbmigrate.EditInfo, i int) *dbmigrate.EditInfo {
+		if i < len(list) {
+			return list[i]
+		}
+		return nil
+	},
 	"short": func(s string) string {
 		if len(s) > 12 {
 			return s[:12]
@@ -267,6 +274,8 @@ func (s *Server) Handler() http.Handler {
 	priv("GET /databases/x/{inst}/{db}", s.dbExploreDatabase)
 	priv("GET /databases/x/{inst}/{db}/{table}", s.dbExploreTable)
 	priv("POST /databases/x/{inst}/{db}/{table}/delete", s.dbExploreDelete)
+	priv("GET /databases/x/{inst}/{db}/{table}/cell", s.dbCellValue)
+	priv("POST /databases/x/{inst}/{db}/{table}/cell", s.dbCellUpdate)
 	priv("POST /databases/probe", s.databaseProbe)
 	priv("POST /databases/migrations", s.migrationCreate)
 	priv("GET /databases/migrations/{id}", s.migrationShow)

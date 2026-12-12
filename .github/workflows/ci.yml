@@ -7,6 +7,17 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # MySQL desechable para las pruebas del explorador y la edición de celdas (WORLD_TEST_MYSQL).
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-solo-pruebas
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -pci-solo-pruebas"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -16,6 +27,8 @@ jobs:
           check-latest: true
       - run: go vet ./...
       - run: go test ./...
+        env:
+          WORLD_TEST_MYSQL: 127.0.0.1:3306:root:ci-solo-pruebas
       - run: CGO_ENABLED=0 go build -o /dev/null ./cmd/world
       - name: govulncheck (vulnerabilidades conocidas en dependencias y en Go)
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...

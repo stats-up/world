@@ -1,5 +1,6 @@
 {{define "title"}}{{.Table.Name}} · {{.DB}}{{end}}
-{{define "head"}}<script src="/static/db_table.js?v={{.AssetVer}}" defer></script>{{end}}
+{{define "head"}}<script src="/static/db_table.js?v={{.AssetVer}}" defer></script>
+<script src="/static/data_grid.js?v={{.AssetVer}}" defer></script>{{end}}
 {{define "content"}}
 <nav class="crumbs"><a href="/databases">Bases de datos</a>{{icon "chevron"}}<a href="/databases/x/{{.Inst.Key}}">{{.Inst.Name}}</a>{{icon "chevron"}}<a href="/databases/x/{{.Inst.Key}}/{{.DB}}">{{.DB}}</a>{{icon "chevron"}}<span>{{.Table.Name}}</span></nav>
 <div class="page-head"><div class="page-title"><span class="avatar">{{icon "database"}}</span><div>
@@ -53,7 +54,7 @@
   {{if .Q.FilterVal}}<a class="button sm ghost" href="{{.Q.ClearURL .Base}}">Quitar filtro</a>{{end}}
 </form>
 {{if .Rows}}
-{{$del := .Table.Deletable}}
+{{$del := .Table.Deletable}}{{$ed := and .Edit .Edit.Editable}}
 {{if $del}}
 <form id="del-sel" method="post" action="{{.Base}}/delete" class="row bulk-delete" hidden
       data-confirm="¿Eliminar los registros seleccionados?"
@@ -70,10 +71,10 @@
 </form>
 {{end}}
 <section class="card flush">
-  <div class="table-wrap"><table class="table data-grid" id="grid">
-    <thead><tr>{{if $del}}<th class="sel"><input type="checkbox" data-sel-all aria-label="Seleccionar todos los de esta página"></th>{{end}}{{range .Table.Columns}}<th><a href="{{$.Q.SortURL $.Base .Name}}" title="{{.Type}} · ordenar">{{.Name}}{{if eq .Name $.Q.Order}} {{if $.Q.Desc}}↓{{else}}↑{{end}}{{end}}</a></th>{{end}}{{if $del}}<th></th>{{end}}</tr></thead>
+  <div class="table-wrap"><table class="table data-grid cell-grid" id="grid" data-inst="{{.Inst.Key}}"{{if $ed}} data-edit="{{.Edit.JSON}}"{{else if .Edit}} data-edit-reason="{{.Edit.Reason}}"{{end}}>
+    <thead><tr>{{if $del}}<th class="sel"><input type="checkbox" data-sel-all aria-label="Seleccionar todos los de esta página"></th>{{end}}{{range .Table.Columns}}<th data-name="{{.Name}}"><a href="{{$.Q.SortURL $.Base .Name}}" title="{{.Type}} · ordenar">{{.Name}}{{if eq .Name $.Q.Order}} {{if $.Q.Desc}}↓{{else}}↑{{end}}{{end}}</a></th>{{end}}{{if $del}}<th></th>{{end}}</tr></thead>
     <tbody>
-    {{range .Rows}}<tr>{{if $del}}<td class="sel"><input type="checkbox" name="k" value="{{.Key}}" form="del-sel" aria-label="Seleccionar {{.Label}}"></td>{{end}}{{range .Cells}}<td>{{if .Null}}<span class="cell-null">NULL</span>{{else if .Binary}}<span class="cell-null">binario · {{size .Size}}</span>{{else}}<span title="{{.Text}}">{{.Text}}</span>{{if .Cut}}<span class="cell-null">…</span>{{end}}{{end}}</td>{{end}}{{if $del}}
+    {{range .Rows}}<tr{{if and $ed .Key}} data-k="{{.Key}}"{{end}}>{{if $del}}<td class="sel"><input type="checkbox" name="k" value="{{.Key}}" form="del-sel" aria-label="Seleccionar {{.Label}}"></td>{{end}}{{range .Cells}}{{if .Null}}<td data-null><span class="cell-null">NULL</span></td>{{else if .Binary}}<td data-binary><span class="cell-null">binario · {{size .Size}}</span></td>{{else}}<td{{if .Cut}} class="cut"{{end}}>{{.Text}}</td>{{end}}{{end}}{{if $del}}
       <td class="num"><form method="post" action="{{$.Base}}/delete" class="inline"
             data-confirm="¿Eliminar este registro?"
             data-confirm-text="Se elimina el registro {{.Label}} de la tabla {{$.Table.Name}} ({{$.DB}} en {{$.Inst.Name}}) y no se puede deshacer. {{$.DeleteWarning}}"
@@ -94,12 +95,13 @@
     {{if .More}}<a class="button sm" href="{{.Q.NextURL .Base}}">Siguientes →</a>{{end}}
   </div>
 </div>
-<p class="muted small table-note">Los textos largos se muestran recortados (300 caracteres) y los binarios solo con su tamaño.
+<p class="muted small table-note">Clic en una celda para ver su contenido completo y copiarlo{{if $ed}} o editarlo (cada cambio pide confirmación){{end}}. Los binarios se muestran solo con su tamaño.
 {{if $del}}Cada registro se elimina por su clave (<code>{{.Table.KeyNames}}</code>), siempre con confirmación; si la base rechaza alguno, no se elimina ninguno.
-{{else if .Table.View}}Las vistas no se editan: elimina los registros en su tabla.
+{{else if .Table.View}}Las vistas no se editan: modifica los registros en su tabla.
 {{else if not .Table.Deletable}}{{if .Table.Key}}Las bases del sistema son de solo lectura.{{else}}Solo lectura: la tabla no tiene clave primaria ni un índice único para identificar cada registro.{{end}}{{end}}</p>
 {{else if not .Error}}
 <div class="card empty-state">{{icon "database"}}<strong>{{if .Q.FilterVal}}Ningún registro coincide con el filtro{{else if gt .Q.Offset 0}}No hay más registros{{else}}La tabla no tiene registros{{end}}</strong></div>
 {{end}}
 {{end}}
+{{template "cell_dialog" .}}
 {{end}}

@@ -113,6 +113,11 @@ func (s *Server) dbSQLRun(w http.ResponseWriter, r *http.Request) {
 	log.Printf("bases: %s ejecutó un script en %s/%s (IP %s): %d sentencias, %s; transacción=%v; %s",
 		currentUser(r).Email, v.Name, db, clientIP(r), len(stmts), orNone(plan.Summary()), tx, status)
 	d["Run"] = run
+	if err == nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		d["Edits"] = s.resultEdits(ctx, c, db, stmts, run)
+		cancel()
+	}
 	s.render(w, r, "db_sql", d)
 }
 
@@ -142,4 +147,22 @@ func (s *Server) dbSQLSchema(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusOK, map[string]any{"db": db, "tables": tables, "limited": len(tables) >= dbmigrate.SchemaMaxTables})
 	}
+}
+
+// resultEdits dice, para cada resultado con filas, si se puede editar (nil si no aplica).
+func (s *Server) resultEdits(ctx context.Context, c dbmigrate.Conn, db string, stmts []dbmigrate.Statement, run *dbmigrate.ScriptRun) []*dbmigrate.EditInfo {
+	usesUSE := false
+	for _, st := range stmts {
+		if st.Kind == "USE" {
+			usesUSE = true
+		}
+	}
+	out := make([]*dbmigrate.EditInfo, len(run.Results))
+	for i, res := range run.Results {
+		if res.Err != "" || !res.HasRows || len(res.Rows) == 0 || res.Sets != 1 || res.Kind != "SELECT" {
+			continue
+		}
+		out[i] = dbmigrate.ResultEditInfo(ctx, c, db, res.SQL, res.Columns, usesUSE)
+	}
+	return out
 }
