@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -16,6 +17,9 @@ type Poller struct {
 	engine   *Engine
 	st       *store.Store
 	Interval time.Duration
+
+	// Audit anota los auto-deploys en la bitácora (puede ser nil).
+	Audit func(action, object, result, detail string)
 
 	mu      sync.Mutex
 	lastRun time.Time
@@ -105,8 +109,14 @@ func (p *Poller) check(ctx context.Context, site *store.Site) {
 		// ya hay un deploy en curso: se reevalúa en el próximo ciclo
 	case err != nil:
 		log.Printf("auto-deploy %s: %v", site.Name, err)
+		if p.Audit != nil {
+			p.Audit("sitio: auto-deploy", "sitio "+site.Name, "error", err.Error())
+		}
 	default:
 		log.Printf("auto-deploy %s: commit nuevo %s, deploy #%d", site.Name, sha[:12], id)
+		if p.Audit != nil {
+			p.Audit("sitio: auto-deploy", "sitio "+site.Name, "ok", fmt.Sprintf("commit %s, deploy #%d", sha[:12], id))
+		}
 	}
 }
 

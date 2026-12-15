@@ -1,7 +1,6 @@
 package web
 
 import (
-	"log"
 	"net/http"
 	"strings"
 
@@ -36,7 +35,7 @@ func (s *Server) phpUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		started = append(started, site.Name)
 	}
-	log.Printf("php: %s lanzó el deploy de %v (IP %s)", currentUser(r).Email, started, clientIP(r))
+	s.note(r, "deploy de %v", started)
 	switch {
 	case len(started) == 0 && len(failed) == 0:
 		s.setFlash(w, "ok", "No hay sitios PHP por actualizar.")

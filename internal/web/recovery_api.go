@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"world/internal/audit"
 	"world/internal/auth"
 	"world/internal/store"
 )
@@ -68,6 +70,7 @@ func (s *Server) requireAPIToken(next http.HandlerFunc) http.Handler {
 		if !ok || !auth.SecureEqual(auth.HashToken(strings.TrimSpace(got)), want) {
 			s.apiLim.fail(ip)
 			log.Printf("api interna: token inválido desde %s", ip)
+			s.audit.Record(audit.Event{User: "api interna", IP: ip, Action: "api: token inválido", Result: "error"})
 			writeJSON(w, http.StatusUnauthorized, apiStatus{Status: "unauthorized"})
 			return
 		}
@@ -121,6 +124,7 @@ func (s *Server) recoveryRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if n >= recoveryMaxPerHour {
 		log.Printf("recuperación de %s: límite de %d enlaces por hora (ip %s)", b.Email, recoveryMaxPerHour, b.ClientIP)
+		s.recoveryAudit("pedir enlace", b.Email, b.ClientIP, "error", fmt.Sprintf("límite de %d enlaces por hora", recoveryMaxPerHour))
 		w.Header().Set("Retry-After", strconv.Itoa(int(time.Hour.Seconds())))
 		writeJSON(w, http.StatusTooManyRequests, apiStatus{Status: "rate_limited", Message: "demasiados enlaces pedidos para este buzón: intenta en una hora"})
 		return
@@ -131,6 +135,7 @@ func (s *Server) recoveryRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("recuperación de %s: enlace enviado al respaldo (ip %s)", b.Email, b.ClientIP)
+	s.recoveryAudit("pedir enlace", b.Email, b.ClientIP, "ok", "enlace entregado al webmail para el correo de respaldo")
 	writeJSON(w, http.StatusOK, map[string]string{
 		"status":     "ok",
 		"email":      b.Email,
@@ -195,10 +200,12 @@ func (s *Server) recoveryConfirm(w http.ResponseWriter, r *http.Request) {
 		// No se cambió nada: el enlace vuelve a quedar disponible para reintentar.
 		s.st.ReleaseRecoveryCode(hash)
 		log.Printf("recuperación de %s: no se pudo cambiar la contraseña: %v", c.Email, err)
+		s.recoveryAudit("cambiar contraseña", c.Email, b.ClientIP, "error", err.Error())
 		writeJSON(w, http.StatusBadGateway, apiStatus{Status: "error", Message: "no se pudo cambiar la contraseña, intenta de nuevo en unos minutos"})
 		return
 	}
 	log.Printf("recuperación de %s: contraseña cambiada (ip %s)", c.Email, b.ClientIP)
+	s.recoveryAudit("cambiar contraseña", c.Email, b.ClientIP, "ok", "con el enlace del correo de respaldo")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "email": c.Email, "password": password})
 }
 
@@ -216,4 +223,9 @@ func (s *Server) resetMailbox(ctx context.Context, c *store.RecoveryCode) (strin
 		return "", err
 	}
 	return password, nil
+}
+
+// recoveryAudit anota en la bitácora un paso del "olvidé mi contraseña" (IP: la del usuario en el webmail).
+func (s *Server) recoveryAudit(step, mailbox, ip, result, detail string) {
+	s.audit.Record(audit.Event{User: "webmail", IP: ip, Action: "correo: recuperación, " + step, Object: "buzón " + mailbox, Result: result, Detail: detail})
 }

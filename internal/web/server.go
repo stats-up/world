@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"world/internal/audit"
 	"world/internal/auth"
 	"world/internal/backup"
 	"world/internal/bucket"
@@ -54,6 +55,7 @@ type Server struct {
 	imports *mail.Importer
 	buckets *bucket.Scanner
 	backups *backup.Manager
+	audit   *audit.Log
 	disk    *disk.Janitor
 	dbmig   *dbmigrate.Migrator
 	mon     *monitor.Monitor
@@ -88,6 +90,14 @@ func New(cfg config.Config, st *store.Store, dc *docker.Client, box *secret.Box,
 	s.imports = mail.NewImporter(dc, cfg, st, adminSecret)
 	s.buckets = bucket.NewScanner(st, box)
 	s.backups = backup.New(dc, cfg, st, box)
+	s.audit = audit.New(cfg.Path("audit"))
+	s.backups.Audit = s.auditSystem
+	if poller != nil {
+		poller.Audit = s.auditSystem
+	}
+	if cron != nil {
+		cron.Audit = s.auditSystem
+	}
 	s.disk = disk.New(dc)
 	s.dbmig = dbmigrate.NewMigrator(dc, cfg, st, s.mainDB)
 	if err := s.parseTemplates(); err != nil {
@@ -218,7 +228,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /health", s.health)
 
 	mux.HandleFunc("GET /setup", s.setupForm)
-	mux.HandleFunc("POST /setup", s.setupSubmit)
+	mux.Handle("POST /setup", s.audited("POST /setup", http.HandlerFunc(s.setupSubmit)))
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("POST /login", s.loginSubmit)
 	mux.HandleFunc("GET /login/2fa", s.mfaForm)
@@ -226,7 +236,7 @@ func (s *Server) Handler() http.Handler {
 
 	s.internalRoutes(mux)
 
-	priv := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireAuth(h)) }
+	priv := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireAuth(s.audited(pattern, h))) }
 	priv("POST /logout", s.logout)
 	priv("GET /{$}", s.dashboard)
 	priv("GET /sites/new", s.siteNew)
@@ -323,6 +333,9 @@ func (s *Server) Handler() http.Handler {
 	priv("POST /security/sessions/close", s.securitySessionClose)
 	priv("POST /security/sessions/close-others", s.securitySessionsCloseOthers)
 	priv("POST /security/alerts/ack", s.securityAlertsAck)
+	priv("GET /audit", s.auditPage)
+	priv("GET /audit/export", s.auditExport)
+	priv("POST /audit/bucket", s.auditBucketSubmit)
 
 	return sourceGuard(&trustedProxy{lookup: s.traefikIPs}, s.directAccess, securityHeaders(mux))
 }
@@ -426,6 +439,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page string, d d
 	}
 	d["AssetVer"] = s.assetVer
 	d["Path"] = r.URL.Path
+	if msg, _ := d["Error"].(string); msg != "" && r.Method != http.MethodGet {
+		auditFail(r, msg) // formulario devuelto con error
+	}
 	if u := currentUser(r); u != nil {
 		// La versión exacta solo se muestra dentro del panel (el código es público).
 		d["Version"] = s.version
@@ -461,6 +477,14 @@ type flash struct {
 }
 
 func (s *Server) setFlash(w http.ResponseWriter, kind, msg string) {
+	if aw, ok := w.(*auditWriter); ok {
+		if kind == "error" && aw.p.ev.Result != "error" {
+			aw.p.ev.Result = "error"
+			aw.p.ev.Detail = joinDetail(aw.p.ev.Detail, msg)
+		} else if kind != "error" && aw.p.ev.Detail == "" {
+			aw.p.ev.Detail = msg
+		}
+	}
 	http.SetCookie(w, &http.Cookie{Name: flashCookie, Value: url.QueryEscape(kind + "|" + msg), Path: "/",
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 60})
 }

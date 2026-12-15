@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -20,10 +19,10 @@ type cellResponse struct {
 	Message string  `json:"message,omitempty"`
 }
 
-func (s *Server) cellRef(r *http.Request) (dbmigrate.Conn, dbmigrate.CellRef, *dbInstanceView, bool) {
-	v, c, ok := s.instance(r.PathValue("inst"))
+func (s *Server) cellRef(r *http.Request) (dbmigrate.Conn, dbmigrate.CellRef, bool) {
+	_, c, ok := s.instance(r.PathValue("inst"))
 	ref := dbmigrate.CellRef{DB: r.PathValue("db"), Table: r.PathValue("table"), Column: r.FormValue("col"), Key: r.FormValue("k")}
-	return c, ref, v, ok && dbmigrate.ValidDBName(ref.DB)
+	return c, ref, ok && dbmigrate.ValidDBName(ref.DB)
 }
 
 func cellError(w http.ResponseWriter, err error) {
@@ -36,7 +35,7 @@ func cellError(w http.ResponseWriter, err error) {
 
 // dbCellValue entrega el valor completo de una celda (los textos largos se muestran recortados).
 func (s *Server) dbCellValue(w http.ResponseWriter, r *http.Request) {
-	c, ref, _, ok := s.cellRef(r)
+	c, ref, ok := s.cellRef(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -53,7 +52,7 @@ func (s *Server) dbCellValue(w http.ResponseWriter, r *http.Request) {
 
 // dbCellUpdate guarda una celda si todavía tiene el valor que se estaba viendo.
 func (s *Server) dbCellUpdate(w http.ResponseWriter, r *http.Request) {
-	c, ref, v, ok := s.cellRef(r)
+	c, ref, ok := s.cellRef(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -75,8 +74,10 @@ func (s *Server) dbCellUpdate(w http.ResponseWriter, r *http.Request) {
 		result = err.Error()
 	}
 	// Sin los valores (pueden ser datos personales), solo dónde y cuánto.
-	log.Printf("bases: %s editó %s/%s.%s columna %s del registro %s (IP %s): %s → %s; %s",
-		currentUser(r).Email, v.Name, ref.DB, ref.Table, ref.Column, ref.Key, clientIP(r), valueSize(old), valueSize(value), result)
+	s.note(r, "columna %s del registro %s: %s → %s", ref.Column, ref.Key, valueSize(old), valueSize(value))
+	if err != nil {
+		auditFail(r, result)
+	}
 	if err != nil {
 		cellError(w, err)
 		return

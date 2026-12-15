@@ -125,6 +125,20 @@ type Manager struct {
 	run  chan struct{} // uno a la vez
 	mu   sync.Mutex
 	busy map[int64]string // sitio → "backup" | "restore"
+
+	// Audit anota en la bitácora cómo terminó cada respaldo y restauración (puede ser nil).
+	Audit func(action, object, result, detail string)
+}
+
+func (m *Manager) audit(action, object string, err string, detail string) {
+	if m.Audit == nil {
+		return
+	}
+	if err != "" {
+		m.Audit(action, object, "error", err)
+		return
+	}
+	m.Audit(action, object, "ok", detail)
 }
 
 func New(dc *docker.Client, cfg config.Config, st *store.Store, box *secret.Box) *Manager {
@@ -241,6 +255,15 @@ func (m *Manager) backup(ctx context.Context, site *store.Site, t Target, id int
 		if err := m.st.FinishBackup(b); err != nil {
 			log.Printf("backup %d: %v", id, err)
 		}
+		detail := fmt.Sprintf("respaldo #%d %s (%d bytes)", id, b.File, b.Bytes)
+		if b.BucketKey != "" {
+			detail += ", copiado al bucket"
+		}
+		msg := b.Error
+		if b.Status == store.BackupOK && msg != "" { // quedó en disco pero no subió al bucket
+			detail, msg = detail+" · "+msg, ""
+		}
+		m.audit("respaldos: terminó", "sitio "+site.Name, msg, detail)
 	}()
 	dir := m.Dir(site.ID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -382,6 +405,7 @@ func (m *Manager) Restore(site *store.Site, b *store.Backup) error {
 			msg = err.Error()
 			log.Printf("restaurando backup %d: %v", b.ID, err)
 		}
+		m.audit("respaldos: restauración terminó", "sitio "+site.Name, msg, fmt.Sprintf("respaldo #%d en la base %s", b.ID, b.DBName))
 		m.st.SetBackupRestored(b.ID, msg)
 	}()
 	return nil

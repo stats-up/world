@@ -20,6 +20,9 @@ type Cron struct {
 	Interval time.Duration
 	Timeout  time.Duration // tiempo máximo de una ejecución
 
+	// Audit anota en la bitácora las ejecuciones fallidas (las exitosas son demasiadas; puede ser nil).
+	Audit func(action, object, result, detail string)
+
 	mu      sync.Mutex
 	running map[int64]bool // sin solapamiento: si la anterior no terminó, se salta el minuto
 	held    map[int64]bool // sitios en un deploy "recreate": el cron no se ejecuta mientras tanto
@@ -169,6 +172,9 @@ func (c *Cron) runSite(ctx context.Context, site *store.Site) {
 	c.st.SetSiteCron(site.ID, start, code, time.Since(start), out)
 	if code != 0 {
 		log.Printf("cron %s: salió con código %d", site.Name, code)
+		if c.Audit != nil {
+			c.Audit("sitio: cron", "sitio "+site.Name, "error", fmt.Sprintf("salió con código %d", code))
+		}
 	}
 }
 

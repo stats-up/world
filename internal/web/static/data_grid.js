@@ -298,7 +298,7 @@
       return;
     }
     const cell = (v) => (v === null ? "" : /[",\n\r]/.test(v) || /^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
-    const csv = "﻿" + [head].concat(rows).map((r) => r.map(cell).join(",")).join("\r\n");
+    const csv = "\ufeff" + [head].concat(rows).map((r) => r.map(cell).join(",")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     a.download = (btn.dataset.name || "resultado") + "-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "") + ".csv";

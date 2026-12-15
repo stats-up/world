@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -110,8 +109,7 @@ func (s *Server) dbSQLRun(w http.ResponseWriter, r *http.Request) {
 	case run.Failed():
 		status = "falló en la sentencia " + strconv.Itoa(len(run.Results))
 	}
-	log.Printf("bases: %s ejecutó un script en %s/%s (IP %s): %d sentencias, %s; transacción=%v; %s",
-		currentUser(r).Email, v.Name, db, clientIP(r), len(stmts), orNone(plan.Summary()), tx, status)
+	s.note(r, "base %s: %d sentencias, %s; transacción=%v; %s", orNone(db), len(stmts), orNone(plan.Summary()), tx, status)
 	d["Run"] = run
 	if err == nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)

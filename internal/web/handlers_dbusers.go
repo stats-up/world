@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -92,7 +91,7 @@ func (s *Server) dbUserCreate(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, usersURL(v)+"?db="+url.QueryEscape(db)+"#nuevo")
 		return
 	}
-	log.Printf("bases: %s creó el usuario %s (perfil %s sobre %s) en %s (IP %s)", currentUser(r).Email, user, r.FormValue("profile"), db, v.Name, clientIP(r))
+	s.note(r, "usuario %s (perfil %s sobre %s)", user, r.FormValue("profile"), db)
 	s.showSecret(w, r, v, c, user, db, pass, "Usuario "+user+" creado")
 }
 
@@ -112,7 +111,7 @@ func (s *Server) dbUserGrant(w http.ResponseWriter, r *http.Request) {
 	if err := dbmigrate.Grant(ctx, c, user, host, db, profile); err != nil {
 		s.setFlash(w, "error", "No se pudo dar el acceso: "+err.Error())
 	} else {
-		log.Printf("bases: %s dio el perfil %s sobre %s a %s@%s en %s (IP %s)", currentUser(r).Email, profile, db, user, host, v.Name, clientIP(r))
+		s.note(r, "perfil %s sobre %s a %s@%s", profile, db, user, host)
 		label := profile
 		if p := dbmigrate.ProfileByKey(profile); p != nil {
 			label = p.Label
@@ -134,7 +133,7 @@ func (s *Server) dbUserRevoke(w http.ResponseWriter, r *http.Request) {
 	if err := dbmigrate.Revoke(ctx, c, user, host, db); err != nil {
 		s.setFlash(w, "error", "No se pudo quitar el acceso: "+err.Error())
 	} else {
-		log.Printf("bases: %s quitó el acceso de %s@%s a %s en %s (IP %s)", currentUser(r).Email, user, host, db, v.Name, clientIP(r))
+		s.note(r, "%s@%s sobre %s", user, host, db)
 		s.setFlash(w, "ok", "Acceso quitado.")
 	}
 	redirect(w, r, usersBack(r, v))
@@ -155,7 +154,7 @@ func (s *Server) dbUserPassword(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, usersURL(v))
 		return
 	}
-	log.Printf("bases: %s cambió la contraseña de %s@%s en %s (IP %s)", currentUser(r).Email, user, host, v.Name, clientIP(r))
+	s.note(r, "%s@%s", user, host)
 	s.showSecret(w, r, v, c, user, "", pass, "Contraseña nueva para "+user)
 }
 
@@ -171,7 +170,7 @@ func (s *Server) dbUserDelete(w http.ResponseWriter, r *http.Request) {
 	if err := dbmigrate.DropUser(ctx, c, user, host); err != nil {
 		s.setFlash(w, "error", "No se pudo eliminar: "+err.Error())
 	} else {
-		log.Printf("bases: %s eliminó el usuario %s@%s en %s (IP %s)", currentUser(r).Email, user, host, v.Name, clientIP(r))
+		s.note(r, "%s@%s", user, host)
 		s.setFlash(w, "ok", "Usuario "+user+" eliminado. Sus bases y datos no se tocaron.")
 	}
 	redirect(w, r, usersURL(v))

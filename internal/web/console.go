@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/coder/websocket"
 
+	"world/internal/audit"
 	"world/internal/auth"
 )
 
@@ -81,10 +82,13 @@ func (s *Server) siteConsoleWS(w http.ResponseWriter, r *http.Request) {
 	if user != "" {
 		as = user
 	}
-	log.Printf("consola: %s abrió una shell en %s como %s (contenedor %.12s, IP %s)", who, site.Name, as, containerID, clientIP(r))
+	ip := clientIP(r)
+	s.audit.Record(audit.Event{User: who, IP: ip, Action: "sitio: abrir consola", Object: "sitio " + site.Name,
+		Detail: fmt.Sprintf("como %s, contenedor %.12s", as, containerID)})
 	start := time.Now()
 	defer func() {
-		log.Printf("consola: %s cerró la shell de %s (%s)", who, site.Name, time.Since(start).Round(time.Second))
+		s.audit.Record(audit.Event{User: who, IP: ip, Action: "sitio: cerrar consola", Object: "sitio " + site.Name,
+			Detail: "duró " + time.Since(start).Round(time.Second).String()})
 	}()
 
 	// Contenedor → navegador.

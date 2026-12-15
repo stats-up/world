@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -217,7 +216,7 @@ func (s *Server) dbCreateDatabase(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/databases/x/"+v.Key+"#nueva-base")
 		return
 	}
-	log.Printf("bases: %s creó la base %s en %s (IP %s)", currentUser(r).Email, name, v.Name, clientIP(r))
+	s.note(r, "base %s", name)
 	s.setFlash(w, "ok", "Base "+name+" creada.")
 	redirect(w, r, "/databases/x/"+v.Key+"/"+url.PathEscape(name))
 }
@@ -430,8 +429,7 @@ func (s *Server) dbExploreDelete(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, back)
 		return
 	}
-	log.Printf("bases: %s eliminó %d registro(s) de %s/%s.%s (IP %s): %s", currentUser(r).Email, n, v.Name, db, table,
-		clientIP(r), strings.Join(keys, " "))
+	s.note(r, "%d registro(s): %s", n, strings.Join(keys, " "))
 	switch {
 	case n == 0:
 		s.setFlash(w, "error", "No se eliminó nada: los registros ya no existían.")

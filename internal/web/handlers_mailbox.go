@@ -143,6 +143,7 @@ func (s *Server) loadDomain(w http.ResponseWriter, r *http.Request, ctx context.
 		s.mailError(w, r, err)
 		return nil, false
 	}
+	auditObject(r, "dominio "+d.Name)
 	return d, true
 }
 
@@ -368,6 +369,7 @@ func (s *Server) loadAccount(w http.ResponseWriter, r *http.Request, ctx context
 		s.mailError(w, r, err)
 		return nil, nil, false
 	}
+	auditObject(r, "buzón "+a.Email)
 	return d, a, true
 }
 

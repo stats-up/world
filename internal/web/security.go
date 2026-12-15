@@ -12,6 +12,7 @@ import (
 	"time"
 	_ "time/tzdata" // hora de Chile aunque el servidor no tenga zonas horarias instaladas
 
+	"world/internal/audit"
 	"world/internal/auth"
 	"world/internal/store"
 )
@@ -192,6 +193,16 @@ func (s *Server) recordLogin(r *http.Request, userID int64, email, result, sessi
 	if err := s.st.AddLoginEvent(e); err != nil {
 		log.Printf("guardando acceso: %v", err)
 	}
+	ev := audit.Event{User: e.Email, IP: ip, Action: "sesión: ingresar", Result: "ok", Detail: clip(r.UserAgent(), 200)}
+	switch result {
+	case store.LoginBadPassword:
+		ev.Result, ev.Detail = "error", "correo o contraseña incorrectos"
+	case store.LoginBad2FA:
+		ev.Result, ev.Detail = "error", "contraseña correcta, código 2FA incorrecto"
+	case store.LoginLocked:
+		ev.Result, ev.Detail = "error", "bloqueado por demasiados intentos"
+	}
+	s.audit.Record(ev)
 }
 
 // recordLocked anota un intento rechazado por exceso, una vez por ventana y clave (si no, un ataque
@@ -264,10 +275,10 @@ func (s *Server) securityRequire2FA(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.SetSetting(settingRequire2FA, map[bool]string{true: "1", false: "0"}[on]); err != nil {
 		s.setFlash(w, "error", err.Error())
 	} else if on {
-		log.Printf("seguridad: %s exigió 2FA a todos los usuarios", user.Email)
+		s.note(r, "activado")
 		s.setFlash(w, "ok", "2FA obligatorio: quien no lo tenga deberá configurarlo al entrar.")
 	} else {
-		log.Printf("seguridad: %s dejó de exigir 2FA", user.Email)
+		s.note(r, "desactivado")
 		s.setFlash(w, "ok", "El 2FA ya no es obligatorio.")
 	}
 	redirect(w, r, "/security")
@@ -293,7 +304,6 @@ func (s *Server) securitySessionsCloseOthers(w http.ResponseWriter, r *http.Requ
 	if err := s.st.DeleteUserSessions(user.ID, current); err != nil {
 		s.setFlash(w, "error", err.Error())
 	} else {
-		log.Printf("seguridad: %s cerró sus otras sesiones", user.Email)
 		s.setFlash(w, "ok", "Se cerraron todas tus otras sesiones.")
 	}
 	redirect(w, r, "/security")

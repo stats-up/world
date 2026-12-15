@@ -182,7 +182,7 @@ func (s *Server) siteFileDownload(w http.ResponseWriter, r *http.Request) {
 	if name == "/" || name == "." {
 		name = "raiz"
 	}
-	log.Printf("archivos: %s descargó %s de %s (IP %s)", currentUser(r).Email, p, site.Name, clientIP(r))
+	s.note(r, "%s", p)
 
 	if st.Mode.IsDir() {
 		w.Header().Set("Content-Type", "application/gzip")

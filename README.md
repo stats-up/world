@@ -303,10 +303,21 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
 | `/var/lib/world/world.db` | Base de datos del panel (SQLite): usuarios, sitios, deploys |
 | `/var/lib/world/secret.key` | Llave que cifra variables de ambiente y deploy keys. **Respáldala junto con la base de datos** |
 | `/var/lib/world/deployments/` | Logs de cada deploy |
+| `/var/lib/world/audit/` | Bitácora de auditoría: un CSV por día (`AAAA/MM/AAAA-MM-DD.csv`), se guarda 2 años |
 | `/var/lib/world/traefik/` | Configuración de Traefik y certificados SSL |
 | `/etc/world/world.env` | Configuración del servicio (puerto, rutas, rama) |
 
 **Respaldos:** lo más simple es activar **snapshots automáticos** de la instancia en Lightsail.
+
+## Auditoría
+
+El menú **Auditoría** muestra todo lo que se hizo en el panel (quién, cuándo, desde qué IP, sobre qué sitio, base o buzón, y si resultó) y lo que world hizo solo (respaldos programados, auto-deploys, crons que fallaron, el "olvidé mi contraseña" del webmail). Se filtra por fechas, resultado y texto; se descarga en CSV o se imprime / guarda como PDF desde el navegador.
+
+- **Un archivo por día** (hora de Chile) en `/var/lib/world/audit/`, en CSV separado por **punto y coma**: Excel en español lo abre con doble clic.
+- **No guarda contraseñas ni el contenido de los registros** que se editan o eliminan: solo dónde, cuánto y el resultado.
+- **Cadena de hashes:** cada línea lleva el hash de la anterior. Si alguien edita o borra líneas a mano, la página las marca como **alteradas**.
+- **Retención de 2 años** en el servidor; los archivos más antiguos se borran solos.
+- **Copia diaria a un bucket** (opcional, en la misma página): pasada la medianoche se sube el archivo del día anterior a `world-audit/AAAA/MM/`. Es la protección real si alguien entra al servidor, porque ahí no puede reescribirlo. La retención en el bucket la define el propio bucket.
 
 ## Seguridad
 

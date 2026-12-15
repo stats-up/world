@@ -1,0 +1,88 @@
+{{define "title"}}Auditoría{{end}}
+{{define "head"}}<script src="/static/audit.js?v={{.AssetVer}}" defer></script>{{end}}
+{{define "content"}}
+<div class="page-head"><div class="page-title"><span class="avatar">{{icon "logs"}}</span>
+  <div><h1>Auditoría</h1><p class="sub">Todo lo que se hizo en el panel y lo que world hizo solo, en hora de Chile. Un archivo por día, se guarda {{.Retention}}.</p></div></div>
+  <div class="actions no-print">
+    {{if not .Error}}<a class="button" href="/audit/export?desde={{.Q.From}}&amp;hasta={{.Q.To}}&amp;q={{.Q.Q}}&amp;resultado={{.Q.Result}}&amp;usuario={{.Q.User}}">{{icon "download"}} Descargar CSV</a>
+    <button type="button" class="primary" data-print>{{icon "file"}} Imprimir o PDF</button>{{end}}
+  </div>
+</div>
+{{with .Error}}<div class="flash error">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+
+<form method="get" action="/audit" class="row filters audit-filters no-print">
+  <label>Desde <input type="date" name="desde" value="{{.Q.From}}" required></label>
+  <label>Hasta <input type="date" name="hasta" value="{{.Q.To}}" required></label>
+  <label>Resultado <select name="resultado">
+    <option value="">Todos</option>
+    <option value="ok"{{if eq .Q.Result "ok"}} selected{{end}}>Correctos</option>
+    <option value="error"{{if eq .Q.Result "error"}} selected{{end}}>Con error</option>
+  </select></label>
+  <label class="audit-search">Buscar <input type="search" name="q" value="{{.Q.Q}}" placeholder="usuario, IP, acción, sitio, detalle…"></label>
+  {{with .Q.User}}<input type="hidden" name="usuario" value="{{.}}">{{end}}
+  <button type="submit">{{icon "search"}} Filtrar</button>
+  {{if or .Q.Q .Q.Result .Q.User}}<a class="button ghost" href="/audit?desde={{.Q.From}}&amp;hasta={{.Q.To}}">Quitar filtros</a>{{end}}
+</form>
+
+{{if not .Error}}
+<section class="card audit-report">
+  <div class="print-only audit-print-head">
+    <strong>Bitácora de auditoría · world</strong><br>
+    <span class="small">Generada el {{.Now.Format "2006-01-02 15:04"}} (hora de Chile) por {{.User.Email}}</span>
+  </div>
+  <h2>{{icon "activity"}} Del {{.Q.From}} al {{.Q.To}}</h2>
+  <div class="stats">
+    <div class="stat"><span>Eventos</span><strong>{{num .Total}}</strong></div>
+    <div class="stat"><span>Con error</span><strong>{{num .Errors}}</strong></div>
+    <div class="stat"><span>Días con registro</span><strong>{{len .Days}}</strong></div>
+    <div class="stat"><span>Integridad</span><strong class="small">{{if .Broken}}<span class="badge err">{{.Broken}} línea(s) alteradas</span>{{else}}<span class="badge ok">sin alteraciones</span>{{end}}</strong></div>
+  </div>
+  {{if or .Q.Q .Q.Result .Q.User}}<p class="small muted">Filtros:{{with .Q.Result}} resultado {{.}};{{end}}{{with .Q.User}} usuario {{.}};{{end}}{{with .Q.Q}} contiene «{{.}}»{{end}}</p>{{end}}
+  {{if .Broken}}<p class="small">Una línea alterada significa que el archivo se editó fuera de world (o se borraron líneas): no cuadra con la cadena de hashes. Compárala con la copia del bucket.</p>{{end}}
+  {{if .ByAction}}
+  <details class="audit-summary"><summary class="small">Resumen por acción</summary>
+    <table class="table"><tbody>{{range .ByAction}}<tr><td>{{.Action}}</td><td class="num">{{.N}}</td></tr>{{end}}</tbody></table>
+  </details>
+  {{end}}
+</section>
+
+<section class="card flush">
+  {{if .Events}}
+  <div class="table-wrap"><table class="table audit-table">
+    <thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Objeto</th><th>Resultado</th><th>Detalle</th><th class="hide-sm">IP</th></tr></thead>
+    <tbody>
+    {{range .Events}}<tr{{if not .Valid}} class="audit-broken"{{end}}>
+      <td class="nowrap">{{.Time.Format "2006-01-02 15:04:05"}}{{if not .Valid}} <span class="badge err" title="La línea no cuadra con la cadena de hashes">alterada</span>{{end}}</td>
+      <td>{{if eq .User "sistema"}}<span class="muted">sistema</span>{{else}}<a href="/audit?desde={{$.Q.From}}&amp;hasta={{$.Q.To}}&amp;usuario={{.User}}">{{.User}}</a>{{end}}</td>
+      <td>{{.Action}}</td>
+      <td>{{.Object}}</td>
+      <td>{{if eq .Result "ok"}}<span class="badge ok">ok</span>{{else}}<span class="badge err">{{.Result}}</span>{{end}}</td>
+      <td class="audit-detail">{{.Detail}}</td>
+      <td class="hide-sm"><code>{{.IP}}</code></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{if .Limited}}<p class="small muted table-note">Se muestran los {{len .Events}} más recientes de {{.Total}}. Acota el rango o descarga el CSV para verlos todos.</p>{{end}}
+  {{else}}
+  <p class="muted audit-empty">No hay eventos en este rango{{if or .Q.Q .Q.Result .Q.User}} con estos filtros{{end}}.</p>
+  {{end}}
+</section>
+{{end}}
+
+<section class="card no-print">
+  <h2>{{icon "cloud"}} Copia en un bucket</h2>
+  <p class="small muted">Cada día, pasada la medianoche, world sube el archivo del día anterior a <code>world-audit/AAAA/MM/AAAA-MM-DD.csv</code>.
+    Es lo que protege la bitácora si alguien entra al servidor: ahí no puede reescribirla. La retención en el bucket la define el bucket (por ejemplo, una regla de ciclo de vida).</p>
+  <form method="post" action="/audit/bucket" class="row audit-bucket">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <select name="bucket" aria-label="Bucket para la copia diaria">
+      <option value="0">Sin copia</option>
+      {{range .Buckets}}<option value="{{.ID}}"{{if eq .ID $.AuditBucket}} selected{{end}}>{{.Name}} ({{.Bucket}})</option>{{end}}
+    </select>
+    <button type="submit">Guardar</button>
+  </form>
+  {{if .AuditBucket}}<p class="small">{{if .Uploaded}}Último día copiado: <strong>{{.Uploaded}}</strong>.{{else}}Todavía no se copia ningún día: se hace en la próxima hora.{{end}}</p>{{end}}
+  {{if not .Buckets}}<p class="small">Primero agrega un bucket en <a href="/buckets">Buckets</a>.</p>{{end}}
+  <p class="small muted">Los archivos del servidor están en <code>/var/lib/world/audit/</code>: se abren con doble clic en Excel (separados por punto y coma).</p>
+</section>
+{{end}}
