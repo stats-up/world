@@ -1,0 +1,27 @@
+{{define "title"}}Llave de respaldos{{end}}
+{{define "content"}}
+<nav class="crumbs"><a href="/settings">Ajustes</a>{{icon "chevron"}}<a href="/settings/backups">Respaldos</a>{{icon "chevron"}}<span>Llave {{.Key.Short}}</span></nav>
+<div class="page-head"><div><h1>Llave de respaldos {{.Key.Short}}</h1>
+  <p class="sub">{{if .Fresh}}Guárdala ahora fuera del servidor (gestor de contraseñas o archivo en un lugar seguro). Es la única forma de abrir los respaldos si pierdes este servidor.{{else}}Quien tenga esta llave puede abrir los respaldos cifrados con ella: guárdala en un lugar seguro.{{end}}</p></div></div>
+
+<section class="card stack">
+  <h2>{{icon "key"}} Llave</h2>
+  <pre class="log short key-file" id="keyfile">{{.File}}</pre>
+  <div class="actions">
+    <button type="button" class="sm" data-copy="#keyfile">Copiar</button>
+    <button type="button" class="sm primary" data-download="#keyfile" data-filename="{{.FileName}}">{{icon "download"}} Descargar .txt</button>
+  </div>
+</section>
+
+{{if .Fresh}}
+<form method="post" action="/settings/backups/keys/{{.Key.ID}}/activate" class="card stack">
+  <h2>{{icon "lock"}} Activar el cifrado</h2>
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label class="check"><input type="checkbox" name="saved" value="1" required> Guardé la llave en un lugar seguro fuera de este servidor</label>
+  <p class="small muted">Desde que la actives, los respaldos nuevos de todos los sitios se cifran con ella. Siempre podrás volver a verla en Ajustes → Respaldos, con tu contraseña y el código 2FA.</p>
+  <div class="actions"><a class="button ghost" href="/settings/backups">Ahora no</a><button type="submit" class="primary">{{icon "check"}} Activar cifrado</button></div>
+</form>
+{{else}}
+<div class="actions"><a class="button" href="/settings/backups">Volver</a></div>
+{{end}}
+{{end}}

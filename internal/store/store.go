@@ -292,6 +292,16 @@ var migrations = []string{
 		used_at    INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE INDEX mail_recovery_codes_account ON mail_recovery_codes(account_id, created_at);`,
+	// 18: cifrado de respaldos (age): llavero y llave usada en cada respaldo.
+	`CREATE TABLE backup_keys (
+		id           INTEGER PRIMARY KEY,
+		recipient    TEXT NOT NULL UNIQUE,      -- llave pública age1… (identifica la llave)
+		identity_enc BLOB NOT NULL,             -- llave privada AGE-SECRET-KEY-1…, cifrada con secret.key
+		origin       TEXT NOT NULL,             -- generated | imported
+		active       INTEGER NOT NULL DEFAULT 0, -- la que cifra los respaldos nuevos (a lo más una)
+		created_at   INTEGER NOT NULL
+	);
+	ALTER TABLE backups ADD COLUMN key_recipient TEXT NOT NULL DEFAULT '';`,
 }
 
 func (s *Store) migrate() error {

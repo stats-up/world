@@ -3,6 +3,7 @@ module world
 go 1.27.0
 
 require (
+	filippo.io/age v1.4.0
 	github.com/coder/websocket v1.8.15
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
@@ -12,6 +13,7 @@ require (
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
+	filippo.io/hpke v0.4.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

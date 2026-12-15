@@ -1,0 +1,99 @@
+{{define "title"}}Cifrado de respaldos{{end}}
+{{define "content"}}
+<nav class="crumbs"><a href="/settings">Ajustes</a>{{icon "chevron"}}<span>Respaldos</span></nav>
+<div class="page-head"><div class="page-title"><span class="avatar">{{icon "key"}}</span>
+  <div><h1>Cifrado de respaldos</h1><p class="sub">Los respaldos de las bases se cifran antes de guardarlos en el disco y en el bucket. Restaurar sigue igual: world los descifra solo.</p></div></div></div>
+{{with .Error}}<div class="flash error">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+
+<section class="card stack">
+  <h2>{{icon "lock"}} Estado {{if .Active}}<span class="badge ok">cifrando con {{.Active.Short}}</span>{{else}}<span class="badge muted">sin cifrar</span>{{end}}</h2>
+  {{if .Active}}
+  <p class="small">Los respaldos nuevos de todos los sitios se cifran con la llave <code>{{.Active.Short}}</code>. Guárdala fuera del servidor: es la única forma de abrir los respaldos si pierdes este servidor.</p>
+  <form method="post" action="/settings/backups/deactivate"
+        data-confirm="¿Dejar de cifrar los respaldos?"
+        data-confirm-text="Los respaldos nuevos quedarán sin cifrar en el disco y en el bucket. Los que ya están cifrados siguen igual y se pueden restaurar."
+        data-confirm-button="Sí, dejar de cifrar">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button type="submit" class="ghost danger sm">Dejar de cifrar</button>
+  </form>
+  {{else}}
+  <p class="small">Hoy los respaldos quedan legibles en el disco y en el bucket. Al activar el cifrado, world genera una llave y te la muestra para que la guardes (en un gestor de contraseñas, por ejemplo). Los respaldos anteriores quedan como están.</p>
+  <form method="post" action="/settings/backups/generate">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button type="submit" class="primary">{{icon "key"}} Activar cifrado de respaldos</button>
+  </form>
+  {{end}}
+</section>
+
+{{if .Keys}}
+<section class="card flush">
+  <div class="row"><h2>{{icon "key"}} Llavero</h2></div>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Llave</th><th>Origen</th><th>Respaldos</th><th>Agregada</th><th></th></tr></thead>
+    <tbody>
+    {{range .Keys}}<tr>
+      <td><code>{{.Short}}</code> {{if .Active}}<span class="badge ok">cifra los nuevos</span>{{end}}</td>
+      <td>{{if eq .Origin "imported"}}importada{{else}}generada aquí{{end}}</td>
+      <td class="num">{{.Backups}}</td>
+      <td>{{ago .CreatedAt}}</td>
+      <td class="num"><div class="actions">
+        {{if not .Active}}
+        <form method="post" action="/settings/backups/keys/{{.ID}}/activate" class="inline"
+              data-confirm="¿Cifrar los respaldos nuevos con la llave {{.Short}}?"
+              data-confirm-text="{{if and (eq .Origin "generated") (eq .Backups 0)}}Confirma que guardaste esta llave fuera del servidor: sin ella no podrás abrir los respaldos si pierdes el servidor.{{else}}Los respaldos que ya existen no cambian.{{end}}"
+              data-confirm-button="Sí, usar esta llave">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="saved" value="1">
+          <button type="submit" class="sm">Usar para los nuevos</button>
+        </form>
+        {{end}}
+        {{if and (not .Active) (eq .Backups 0)}}
+        <form method="post" action="/settings/backups/keys/{{.ID}}/delete" class="inline"
+              data-confirm="¿Quitar la llave {{.Short}}?"
+              data-confirm-text="Se borra de este world. Si algún respaldo del bucket (de otro servidor) se cifró con ella, ya no se podrá abrir aquí a menos que la vuelvas a importar."
+              data-confirm-button="Sí, quitar">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <button type="submit" class="sm ghost danger" title="Quitar la llave {{.Short}}">{{icon "trash"}}</button>
+        </form>
+        {{end}}
+      </div></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  <p class="muted small table-note">Una llave que usa algún respaldo de la lista no se puede quitar.</p>
+</section>
+
+<section class="card stack" id="ver-llave">
+  <h2>{{icon "lock"}} Ver una llave</h2>
+  <p class="small muted">Para guardarla otra vez o llevarla a otro servidor. Pide tu contraseña{{if .User.TOTPEnabled}} y el código 2FA{{end}}, y queda en la auditoría.</p>
+  {{with .RevealError}}<div class="flash error small">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <form method="post" action="/settings/backups/reveal" class="row filters reveal-form">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Llave <select name="key">{{range .Keys}}<option value="{{.ID}}">{{.Short}}{{if .Active}} (activa){{end}}</option>{{end}}</select></label>
+    <label>Tu contraseña <input type="password" name="password" autocomplete="current-password" required></label>
+    {{if .User.TOTPEnabled}}<label>Código 2FA <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>{{end}}
+    <button type="submit" class="primary">Mostrar llave</button>
+  </form>
+</section>
+{{end}}
+
+<section class="card stack">
+  <h2>{{icon "up"}} Importar una llave</h2>
+  <p class="small muted">Para restaurar en este servidor respaldos cifrados por otro world (por ejemplo, al cambiar de servidor). Después, en los respaldos del sitio usa «Buscar respaldos en el bucket».</p>
+  <form method="post" action="/settings/backups/import" enctype="multipart/form-data" class="stack"
+        data-confirm="¿Importar la llave?"
+        data-confirm-text="Se guarda cifrada en este world y sirve para abrir los respaldos cifrados con ella."
+        data-confirm-button="Sí, importar">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Pega la llave <textarea name="key" rows="3" class="mono" spellcheck="false" autocomplete="off" placeholder="AGE-SECRET-KEY-1…"></textarea></label>
+    <label>o sube el archivo .txt <input type="file" name="file" accept=".txt,text/plain"></label>
+    <label class="check"><input type="checkbox" name="active" value="1"> Usarla también para cifrar los respaldos nuevos</label>
+    <div><button type="submit">{{icon "up"}} Importar</button></div>
+  </form>
+</section>
+
+<section class="card stack">
+  <h2>{{icon "terminal"}} Abrir un respaldo sin world</h2>
+  <p class="small">Con <a href="https://age-encryption.org" target="_blank" rel="noopener">age</a> instalado, en cualquier equipo:</p>
+  <pre class="log short">age -d -i llave.txt sitio-20261214-030000.sql.gz.age | gunzip &gt; sitio.sql</pre>
+</section>
+{{end}}

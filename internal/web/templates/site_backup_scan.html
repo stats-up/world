@@ -1,0 +1,24 @@
+{{define "title"}}Buscar respaldos · {{.Site.Name}}{{end}}
+{{define "content"}}
+<nav class="crumbs"><a href="/sites">Sitios</a>{{icon "chevron"}}<a href="/sites/{{.Site.ID}}">{{.Site.Name}}</a>{{icon "chevron"}}<a href="/sites/{{.Site.ID}}/backups">Respaldos</a>{{icon "chevron"}}<span>Buscar en el bucket</span></nav>
+<div class="page-head"><div><h1>Buscar respaldos en {{.Bucket.Name}}</h1>
+  <p class="sub">Elige la carpeta del sitio en el bucket (world guarda cada sitio en <code>world-backups/&lt;nombre del sitio&gt;/</code>). Si el sitio tenía otro nombre en el servidor anterior, elige esa carpeta.</p></div></div>
+{{with .Error}}<div class="flash error">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+
+{{if .Folders}}
+<form method="post" action="/sites/{{.Site.ID}}/backups/scan" class="card stack">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="bucket" value="{{.Bucket.ID}}">
+  <fieldset>
+    <legend>{{icon "folder"}} Carpetas</legend>
+    {{range .Folders}}<label class="check"><input type="radio" name="folder" value="{{.}}" required{{if eq . $.Site.Name}} checked{{end}}> <code>{{.}}</code>{{if eq . $.Site.Name}} <span class="badge ok">mismo nombre</span>{{end}}</label>{{end}}
+  </fieldset>
+  <p class="small muted">Los respaldos encontrados se agregan a la lista de <strong>{{.Site.Name}}</strong> y se restauran sobre la base que el sitio usa hoy, siempre con confirmación.</p>
+  <div class="actions"><a class="button ghost" href="/sites/{{.Site.ID}}/backups">Cancelar</a><button type="submit" class="primary">{{icon "search"}} Agregar respaldos</button></div>
+</form>
+{{else if not .Error}}
+<div class="card empty-state">{{icon "folder"}}<strong>Este bucket no tiene respaldos de world</strong>
+  <p class="small">No hay carpetas en <code>world-backups/</code>.</p>
+  <div class="actions"><a class="button" href="/sites/{{.Site.ID}}/backups">{{icon "back"}} Volver</a></div></div>
+{{end}}
+{{end}}

@@ -309,6 +309,21 @@ Los dominios y buzones se administran en la sección **Correo** del panel (la fu
 
 **Respaldos:** lo más simple es activar **snapshots automáticos** de la instancia en Lightsail.
 
+## Cifrado de respaldos
+
+En **Ajustes → Respaldos** se activa el cifrado de los respaldos de las bases ([age](https://age-encryption.org), formato estándar). Está desactivado hasta que lo actives.
+
+- **Activar:** world genera una llave y la muestra una vez para copiarla o descargarla (`.txt`). Hay que marcar que se guardó antes de activarla. Desde ahí, los respaldos nuevos de todos los sitios se cifran antes de guardarse en el disco y en el bucket (`sitio-AAAAMMDD-HHMMSS.sql.gz.age`); los anteriores quedan como estaban.
+- **Día a día no cambia nada:** respaldar y restaurar funcionan igual; world descifra solo, a un archivo temporal que borra al terminar.
+- **Ver la llave otra vez** pide la contraseña y el código 2FA, y queda en la auditoría. Es lo único que pide 2FA.
+- **Llavero:** puede haber varias llaves; una cifra los respaldos nuevos y las demás sirven para abrir los antiguos. Una llave que usa algún respaldo de la lista no se puede quitar.
+- **Cambiar de servidor:** en el world nuevo agrega el mismo bucket, importa la llave en *Ajustes → Respaldos* y, en los respaldos del sitio, usa **Buscar respaldos en el bucket** (eliges la carpeta, aunque el sitio tenga otro nombre). Los encontrados se restauran sobre la base que usa el sitio y la retención no los borra.
+- **Sin world:** con `age` instalado, en cualquier equipo:
+
+  ```
+  age -d -i llave.txt sitio-20261214-030000.sql.gz.age | gunzip > sitio.sql
+  ```
+
 ## Auditoría
 
 El menú **Auditoría** muestra todo lo que se hizo en el panel (quién, cuándo, desde qué IP, sobre qué sitio, base o buzón, y si resultó) y lo que world hizo solo (respaldos programados, auto-deploys, crons que fallaron, el "olvidé mi contraseña" del webmail). Se filtra por fechas, resultado y texto; se descarga en CSV o se imprime / guarda como PDF desde el navegador.

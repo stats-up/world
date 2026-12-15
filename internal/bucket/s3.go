@@ -55,54 +55,74 @@ func (c Creds) listURL(q url.Values) (*url.URL, error) {
 
 // List devuelve hasta 1000 objetos desde el token de continuación ("" = el inicio).
 func List(ctx context.Context, hc *http.Client, c Creds, token string, max int) ([]Object, string, error) {
+	objs, _, next, err := ListDir(ctx, hc, c, "", "", token, max)
+	return objs, next, err
+}
+
+// ListDir lista los objetos bajo prefix; con delimiter ("/"), además devuelve las "carpetas"
+// inmediatas (prefijos comunes) en vez de entrar en ellas.
+func ListDir(ctx context.Context, hc *http.Client, c Creds, prefix, delimiter, token string, max int) ([]Object, []string, string, error) {
 	q := url.Values{"list-type": {"2"}, "max-keys": {strconv.Itoa(max)}}
 	if token != "" {
 		q.Set("continuation-token", token)
 	}
+	if prefix != "" {
+		q.Set("prefix", prefix)
+	}
+	if delimiter != "" {
+		q.Set("delimiter", delimiter)
+	}
 	u, err := c.listURL(q)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	sign(req, c, time.Now())
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, "", fmt.Errorf("no se pudo conectar con el bucket: %w", err)
+		return nil, nil, "", fmt.Errorf("no se pudo conectar con el bucket: %w", err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, "", s3Error(resp.StatusCode, body)
+		return nil, nil, "", s3Error(resp.StatusCode, body)
 	}
 	var out struct {
 		Contents []struct {
 			Key  string
 			Size int64
 		}
+		CommonPrefixes []struct {
+			Prefix string
+		}
 		IsTruncated           bool
 		NextContinuationToken string
 	}
 	if err := xml.Unmarshal(body, &out); err != nil {
-		return nil, "", fmt.Errorf("respuesta inesperada del bucket: %w", err)
+		return nil, nil, "", fmt.Errorf("respuesta inesperada del bucket: %w", err)
 	}
 	objs := make([]Object, len(out.Contents))
 	for i, o := range out.Contents {
 		objs[i] = Object{Key: o.Key, Size: o.Size}
 	}
+	var dirs []string
+	for _, p := range out.CommonPrefixes {
+		dirs = append(dirs, p.Prefix)
+	}
 	next := ""
 	if out.IsTruncated {
 		next = out.NextContinuationToken
 		if next == "" {
-			return nil, "", errors.New("el bucket indicó más resultados pero sin token de continuación")
+			return nil, nil, "", errors.New("el bucket indicó más resultados pero sin token de continuación")
 		}
 	}
-	return objs, next, nil
+	return objs, dirs, next, nil
 }
 
 // s3Error traduce los errores comunes a algo accionable.

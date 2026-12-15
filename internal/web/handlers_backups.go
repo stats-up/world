@@ -51,6 +51,9 @@ type backupsView struct {
 	CSRF    string
 }
 
+// Short: identificador corto de una llave de cifrado.
+func (v backupsView) Short(recipient string) string { return store.KeyShort(recipient) }
+
 // Polling: la tabla se refresca sola mientras hay un respaldo o una restauración en curso.
 func (v backupsView) Polling() bool {
 	if v.Busy != "" {
@@ -209,7 +212,11 @@ func (s *Server) siteBackupDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer body.Close()
-	w.Header().Set("Content-Type", "application/gzip")
+	if b.Encrypted() {
+		w.Header().Set("Content-Type", "application/octet-stream")
+	} else {
+		w.Header().Set("Content-Type", "application/gzip")
+	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+b.File+`"`)
 	if size > 0 {
 		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
@@ -251,4 +258,52 @@ func (s *Server) siteBackupDelete(w http.ResponseWriter, r *http.Request) {
 		s.setFlash(w, "ok", "Respaldo eliminado.")
 	}
 	redirect(w, r, fmt.Sprintf("/sites/%d/backups", site.ID))
+}
+
+// siteBackupScanForm muestra las carpetas de respaldos de un bucket para elegir cuál revisar.
+func (s *Server) siteBackupScanForm(w http.ResponseWriter, r *http.Request) {
+	site, ok := s.loadSite(w, r)
+	if !ok {
+		return
+	}
+	id, _ := strconv.ParseInt(r.URL.Query().Get("bucket"), 10, 64)
+	b, err := s.st.Bucket(id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	folders, err := s.backups.BucketFolders(ctx, id)
+	d := data{"Site": site, "Bucket": b, "Folders": folders}
+	if err != nil {
+		d["Error"] = "No se pudo leer el bucket: " + err.Error()
+	}
+	s.render(w, r, "site_backup_scan", d)
+}
+
+// siteBackupScan agrega a la lista los respaldos de una carpeta del bucket.
+func (s *Server) siteBackupScan(w http.ResponseWriter, r *http.Request) {
+	site, ok := s.loadSite(w, r)
+	if !ok {
+		return
+	}
+	id, _ := strconv.ParseInt(r.FormValue("bucket"), 10, 64)
+	folder := r.FormValue("folder")
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	found, added, err := s.backups.ScanBucket(ctx, site, id, folder)
+	s.note(r, "carpeta %s: %d encontrados, %d agregados", folder, found, added)
+	back := fmt.Sprintf("/sites/%d/backups", site.ID)
+	switch {
+	case err != nil:
+		s.setFlash(w, "error", "No se pudo revisar el bucket: "+err.Error())
+	case found == 0:
+		s.setFlash(w, "error", "La carpeta "+folder+" no tiene respaldos de world.")
+	case added == 0:
+		s.setFlash(w, "ok", fmt.Sprintf("La carpeta %s tiene %d respaldo(s) y ya estaban todos en la lista.", folder, found))
+	default:
+		s.setFlash(w, "ok", fmt.Sprintf("Se agregaron %d respaldo(s) de la carpeta %s. Se restauran sobre la base que usa el sitio hoy; la retención no los borra.", added, folder))
+	}
+	redirect(w, r, back)
 }

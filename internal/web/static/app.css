@@ -621,6 +621,15 @@ kbd { font-family: var(--mono); font-size: .72rem; padding: .05rem .3rem; border
 .audit-bucket { justify-content: flex-start; gap: .6rem; flex-wrap: wrap; }
 .audit-bucket select { width: auto; min-width: 16rem; }
 .print-only { display: none; }
+
+/* --- Cifrado de respaldos --- */
+.card.link-card { display: flex; align-items: center; gap: .9rem; color: inherit; text-decoration: none; }
+.card.link-card > div { flex: 1; display: flex; flex-direction: column; gap: .15rem; }
+.card.link-card:hover { border-color: var(--accent); }
+.reveal-form label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; color: var(--muted); }
+.reveal-form select, .reveal-form input { width: auto; min-width: 11rem; }
+.reveal-form button { align-self: flex-end; }
+.key-file { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 @media print {
   .sidebar, .topbar, .no-print, .flash, .banner, nav.nav { display: none !important; }
   .print-only { display: block; margin-bottom: .75rem; }

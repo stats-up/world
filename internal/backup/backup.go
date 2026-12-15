@@ -277,6 +277,20 @@ func (m *Manager) backup(ctx context.Context, site *store.Site, t Target, id int
 		b.File, b.Error = "", err.Error()
 		return b
 	}
+	if key, err := m.st.ActiveBackupKey(); err != nil {
+		os.Remove(path)
+		b.File, b.Error = "", "no se pudo leer la llave de cifrado: "+err.Error()
+		return b
+	} else if key != nil {
+		// Cifrado: solo queda el archivo .age (el .sql.gz sin cifrar se borra).
+		if err := encryptFile(path, path+".age", key.Recipient); err != nil {
+			os.Remove(path)
+			b.File, b.Error = "", "no se pudo cifrar el respaldo: "+err.Error()
+			return b
+		}
+		os.Remove(path)
+		b.File, path, b.KeyRecipient = b.File+".age", path+".age", key.Recipient
+	}
 	if st, err := os.Stat(path); err == nil {
 		b.Bytes = st.Size()
 	}
@@ -324,6 +338,8 @@ func (m *Manager) prune(ctx context.Context, siteID int64, keep int) {
 	for _, b := range list {
 		switch {
 		case b.Running():
+		case b.Source == store.BackupFromBucket:
+			// Encontrados en el bucket (de otro world): la retención no los toca; se borran a mano.
 		case b.OK():
 			if ok++; ok > keep {
 				if err := m.Remove(ctx, b); err != nil {
@@ -423,17 +439,50 @@ func (m *Manager) restore(ctx context.Context, site *store.Site, t Target, b *st
 	m.run <- struct{}{}
 	defer func() { <-m.run }()
 	dir := m.Dir(site.ID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
 	file := b.File
 	if !b.OnDisk || !exists(filepath.Join(dir, file)) {
 		// Viene del bucket: se descarga a un archivo temporal que se borra al terminar.
-		file = fmt.Sprintf(".restore-%d.sql.gz", b.ID)
+		file = fmt.Sprintf(".restore-%d.download", b.ID)
 		tmp := filepath.Join(dir, file)
 		defer os.Remove(tmp)
 		if err := m.download(ctx, b, tmp); err != nil {
 			return fmt.Errorf("descargando el respaldo del bucket: %w", err)
 		}
 	}
+	if b.Encrypted() {
+		// Se descifra a un temporal (solo mientras dura la restauración).
+		plain := fmt.Sprintf(".restore-%d.sql.gz", b.ID)
+		defer os.Remove(filepath.Join(dir, plain))
+		ids, err := m.Identities()
+		if err != nil {
+			return err
+		}
+		if err := decryptFile(filepath.Join(dir, file), filepath.Join(dir, plain), ids); err != nil {
+			return err
+		}
+		file = plain
+	}
 	return m.container(ctx, "restore", b.ID, dir, restoreScript, t, file)
+}
+
+// Identities: las llaves privadas del llavero, descifradas.
+func (m *Manager) Identities() ([]string, error) {
+	keys, err := m.st.BackupKeys()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, k := range keys {
+		id, err := m.box.OpenString(k.IdentityEnc)
+		if err != nil {
+			return nil, errors.New("no se pudo descifrar una llave del llavero (¿cambió secret.key?)")
+		}
+		out = append(out, id)
+	}
+	return out, nil
 }
 
 func (m *Manager) download(ctx context.Context, b *store.Backup, path string) error {

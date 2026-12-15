@@ -172,7 +172,17 @@ type Backup struct {
 	FinishedAt   time.Time
 	RestoredAt   time.Time
 	RestoreError string
+	KeyRecipient string // llave con que se cifró (vacío = sin cifrar, o encontrado en el bucket)
 }
+
+// BackupFromBucket: origen de los respaldos encontrados en un bucket (hechos por otro world).
+const BackupFromBucket = "bucket"
+
+// Encrypted: el archivo está cifrado con age.
+func (b *Backup) Encrypted() bool { return strings.HasSuffix(b.File, ".age") }
+
+// KeyShort: identificador corto de la llave, para mostrar.
+func (b *Backup) KeyShort() string { return KeyShort(b.KeyRecipient) }
 
 func (b *Backup) Running() bool { return b.Status == BackupRunning }
 func (b *Backup) OK() bool      { return b.Status == BackupOK }
@@ -186,14 +196,14 @@ func (b *Backup) Duration() string {
 }
 
 const backupCols = `id, site_id, site_name, db_name, source, status, error, bytes, file, on_disk, bucket_id, bucket_key,
-	started_at, finished_at, restored_at, restore_error`
+	started_at, finished_at, restored_at, restore_error, key_recipient`
 
 func scanBackup(row interface{ Scan(...any) error }) (*Backup, error) {
 	var b Backup
 	var onDisk int
 	var started, finished, restored int64
 	err := row.Scan(&b.ID, &b.SiteID, &b.SiteName, &b.DBName, &b.Source, &b.Status, &b.Error, &b.Bytes, &b.File, &onDisk,
-		&b.BucketID, &b.BucketKey, &started, &finished, &restored, &b.RestoreError)
+		&b.BucketID, &b.BucketKey, &started, &finished, &restored, &b.RestoreError, &b.KeyRecipient)
 	if err != nil {
 		return nil, notFound(err)
 	}
@@ -252,7 +262,8 @@ func (s *Store) LastAutoBackup(siteID int64) time.Time {
 // FinishBackup guarda el resultado y dónde quedó el archivo.
 func (s *Store) FinishBackup(b *Backup) error {
 	_, err := s.db.Exec(`UPDATE backups SET status = ?, error = ?, bytes = ?, file = ?, on_disk = ?, bucket_id = ?, bucket_key = ?,
-		finished_at = ? WHERE id = ?`, b.Status, b.Error, b.Bytes, b.File, boolInt(b.OnDisk), b.BucketID, b.BucketKey, time.Now().Unix(), b.ID)
+		key_recipient = ?, finished_at = ? WHERE id = ?`, b.Status, b.Error, b.Bytes, b.File, boolInt(b.OnDisk), b.BucketID, b.BucketKey,
+		b.KeyRecipient, time.Now().Unix(), b.ID)
 	return err
 }
 

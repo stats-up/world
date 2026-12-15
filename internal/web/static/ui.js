@@ -90,3 +90,20 @@ document.addEventListener("click", (e) => {
     setTimeout(() => { btn.textContent = prev; }, 1500);
   });
 });
+
+// Descargar un texto de la página como archivo: <button data-download="#id" data-filename="x.txt">.
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-download]");
+  if (!btn) return;
+  const el = document.querySelector(btn.dataset.download);
+  if (!el) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([el.textContent], { type: "text/plain;charset=utf-8" }));
+  a.download = btn.dataset.filename || "archivo.txt";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 1000);
+});

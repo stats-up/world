@@ -3,6 +3,9 @@
 <div class="page-head"><div><h1>Ajustes</h1><p class="sub">Dominio del panel, certificados y servidor de correo.</p></div></div>
 {{with .Error}}<div class="flash error">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
 
+<a class="card link-card" href="/settings/backups">{{icon "key"}} <div><strong>Cifrado de respaldos</strong>
+  <span class="small muted">Cifra los respaldos de las bases antes de guardarlos; llavero e importación de llaves para cambiar de servidor.</span></div>{{icon "chevron"}}</a>
+
 <form method="post" action="/settings" class="card stack">
   <h2>{{icon "lock"}} Panel</h2>
   <input type="hidden" name="csrf" value="{{.CSRF}}">

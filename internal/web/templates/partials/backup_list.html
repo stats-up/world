@@ -8,12 +8,13 @@
     {{range .Backups}}
     <tr>
       <td>{{$.Local .StartedAt}}<br><span class="muted small"><code>{{.DBName}}</code>{{with .Duration}} · {{.}}{{end}}</span></td>
-      <td class="hide-sm">{{if eq .Source "auto"}}programado{{else if eq .Source "pre-restore"}}antes de restaurar{{else}}manual{{end}}</td>
+      <td class="hide-sm">{{if eq .Source "auto"}}programado{{else if eq .Source "pre-restore"}}antes de restaurar{{else if eq .Source "bucket"}}encontrado en el bucket{{else}}manual{{end}}</td>
       <td>{{if .Running}}<span class="badge accent">en curso</span>{{else if .OK}}<span class="badge ok">OK</span>{{else}}<span class="badge err">falló</span>{{end}}
         {{with .Error}}<div class="small muted">{{.}}</div>{{end}}
         {{if not .RestoredAt.IsZero}}<div class="small">{{if .RestoreError}}<span class="badge err">restauración falló</span> <span class="muted">{{.RestoreError}}</span>{{else}}<span class="badge ok">restaurado</span> <span class="muted">{{$.Local .RestoredAt}}</span>{{end}}</div>{{end}}</td>
       <td class="num">{{if .Bytes}}{{size .Bytes}}{{end}}</td>
-      <td class="hide-sm small">{{if .OnDisk}}disco{{end}}{{if and .OnDisk .BucketKey}} + {{end}}{{if .BucketKey}}bucket{{end}}</td>
+      <td class="hide-sm small">{{if .OnDisk}}disco{{end}}{{if and .OnDisk .BucketKey}} + {{end}}{{if .BucketKey}}bucket{{end}}
+        {{if .Encrypted}}<br><span class="badge muted" title="Cifrado{{with .KeyRecipient}} con la llave {{$.Short .}}{{end}}">{{icon "lock"}} cifrado{{with .KeyRecipient}} {{$.Short .}}{{end}}</span>{{end}}</td>
       <td class="num nowrap">{{if .OK}}
         <a class="button sm ghost" href="/sites/{{$.SiteID}}/backups/{{.ID}}/download" title="Descargar" aria-label="Descargar">{{icon "download"}}</a>
         <form method="post" action="/sites/{{$.SiteID}}/backups/{{.ID}}/restore" class="inline"

@@ -69,4 +69,15 @@
   {{with .ListError}}<div class="flash error small">{{.}}</div>{{end}}
   {{template "backup_list" .List}}
 </section>
+
+{{if .Buckets}}
+<section class="card stack">
+  <h2>{{icon "cloud"}} Buscar respaldos en el bucket</h2>
+  <p class="small muted">Agrega a esta lista los respaldos que están en un bucket pero que este world no hizo (por ejemplo, los de un servidor anterior). Si están cifrados, primero importa su llave en <a href="/settings/backups">Ajustes → Respaldos</a>.</p>
+  <form method="get" action="/sites/{{.Site.ID}}/backups/scan" class="row filters">
+    <select name="bucket" aria-label="Bucket">{{range .Buckets}}<option value="{{.ID}}">{{.Name}} ({{.Bucket}})</option>{{end}}</select>
+    <button type="submit">{{icon "search"}} Ver carpetas</button>
+  </form>
+</section>
+{{end}}
 {{end}}
