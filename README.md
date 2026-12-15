@@ -334,6 +334,10 @@ El menú **Auditoría** muestra todo lo que se hizo en el panel (quién, cuándo
 - **Retención de 2 años** en el servidor; los archivos más antiguos se borran solos.
 - **Copia diaria a un bucket** (opcional, en la misma página): pasada la medianoche se sube el archivo del día anterior a `world-audit/AAAA/MM/`. Es la protección real si alguien entra al servidor, porque ahí no puede reescribirlo. La retención en el bucket la define el propio bucket.
 
+## Gobierno de datos
+
+Qué datos guarda world, quién responde por ellos, retención, trazabilidad y límites: ver [docs/gobierno-de-datos.md](docs/gobierno-de-datos.md).
+
 ## Seguridad
 
 **Alcance**
