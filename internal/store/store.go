@@ -302,6 +302,9 @@ var migrations = []string{
 		created_at   INTEGER NOT NULL
 	);
 	ALTER TABLE backups ADD COLUMN key_recipient TEXT NOT NULL DEFAULT '';`,
+
+	// 19: % de CPU que retuvo el proveedor (steal)
+	`ALTER TABLE metrics_host ADD COLUMN steal REAL NOT NULL DEFAULT 0;`,
 }
 
 func (s *Store) migrate() error {

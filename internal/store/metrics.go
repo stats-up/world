@@ -13,10 +13,11 @@ const (
 	keepQuarter = 30 * 24 * time.Hour
 )
 
-// HostPoint es una muestra del servidor. CPU en % del total (0–100).
+// HostPoint es una muestra del servidor. CPU en % del total (0–100); Steal es el % que retuvo el
+// proveedor (no se cuenta en CPU).
 type HostPoint struct {
 	TS                  int64
-	CPU                 float64
+	CPU, Steal          float64
 	MemUsed, MemTotal   int64
 	SwapUsed, SwapTotal int64
 	DiskUsed, DiskTotal int64
@@ -40,13 +41,14 @@ type CtrPoint struct {
 // SaveHostMetric guarda la muestra en el minuto que le corresponde; si ya hay una en ese minuto,
 // promedia la CPU y conserva el máximo de memoria (los picos de RAM son lo que importa).
 func (s *Store) SaveHostMetric(p HostPoint) error {
-	_, err := s.db.Exec(`INSERT INTO metrics_host (res, ts, cpu, mem_used, mem_total, swap_used, swap_total, disk_used, disk_total, load1)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := s.db.Exec(`INSERT INTO metrics_host (res, ts, cpu, mem_used, mem_total, swap_used, swap_total, disk_used, disk_total, load1, steal)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (res, ts) DO UPDATE SET
 			cpu = (cpu + excluded.cpu) / 2, mem_used = max(mem_used, excluded.mem_used), mem_total = excluded.mem_total,
 			swap_used = max(swap_used, excluded.swap_used), swap_total = excluded.swap_total,
-			disk_used = excluded.disk_used, disk_total = excluded.disk_total, load1 = max(load1, excluded.load1)`,
-		ResMinute, p.TS/ResMinute*ResMinute, p.CPU, p.MemUsed, p.MemTotal, p.SwapUsed, p.SwapTotal, p.DiskUsed, p.DiskTotal, p.Load1)
+			disk_used = excluded.disk_used, disk_total = excluded.disk_total, load1 = max(load1, excluded.load1),
+			steal = (steal + excluded.steal) / 2`,
+		ResMinute, p.TS/ResMinute*ResMinute, p.CPU, p.MemUsed, p.MemTotal, p.SwapUsed, p.SwapTotal, p.DiskUsed, p.DiskTotal, p.Load1, p.Steal)
 	return err
 }
 
@@ -82,8 +84,8 @@ func (s *Store) RollupMetrics(from, to int64, now time.Time) error {
 	}
 	defer tx.Rollback()
 	stmts := []string{
-		`INSERT OR REPLACE INTO metrics_host (res, ts, cpu, mem_used, mem_total, swap_used, swap_total, disk_used, disk_total, load1)
-			SELECT ?, ts / ? * ?, avg(cpu), max(mem_used), max(mem_total), max(swap_used), max(swap_total), max(disk_used), max(disk_total), max(load1)
+		`INSERT OR REPLACE INTO metrics_host (res, ts, cpu, mem_used, mem_total, swap_used, swap_total, disk_used, disk_total, load1, steal)
+			SELECT ?, ts / ? * ?, avg(cpu), max(mem_used), max(mem_total), max(swap_used), max(swap_total), max(disk_used), max(disk_total), max(load1), avg(steal)
 			FROM metrics_host WHERE res = ? AND ts >= ? AND ts < ? GROUP BY ts / ?`,
 		`INSERT OR REPLACE INTO metrics_ctr (key, res, ts, cpu, mem, mem_limit, net_rx, net_tx, blk_r, blk_w, restarts, oom)
 			SELECT key, ?, ts / ? * ?, avg(cpu), max(mem), max(mem_limit), avg(net_rx), avg(net_tx), avg(blk_r), avg(blk_w), max(restarts), max(oom)
@@ -105,7 +107,7 @@ func (s *Store) RollupMetrics(from, to int64, now time.Time) error {
 
 // HostSeries devuelve las muestras del servidor desde `since`, en orden.
 func (s *Store) HostSeries(res int, since int64) ([]HostPoint, error) {
-	rows, err := s.db.Query(`SELECT ts, cpu, mem_used, mem_total, swap_used, swap_total, disk_used, disk_total, load1
+	rows, err := s.db.Query(`SELECT ts, cpu, mem_used, mem_total, swap_used, swap_total, disk_used, disk_total, load1, steal
 		FROM metrics_host WHERE res = ? AND ts >= ? ORDER BY ts`, res, since)
 	if err != nil {
 		return nil, err
@@ -114,7 +116,7 @@ func (s *Store) HostSeries(res int, since int64) ([]HostPoint, error) {
 	var out []HostPoint
 	for rows.Next() {
 		var p HostPoint
-		if err := rows.Scan(&p.TS, &p.CPU, &p.MemUsed, &p.MemTotal, &p.SwapUsed, &p.SwapTotal, &p.DiskUsed, &p.DiskTotal, &p.Load1); err != nil {
+		if err := rows.Scan(&p.TS, &p.CPU, &p.MemUsed, &p.MemTotal, &p.SwapUsed, &p.SwapTotal, &p.DiskUsed, &p.DiskTotal, &p.Load1, &p.Steal); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

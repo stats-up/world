@@ -13,6 +13,17 @@ func TestParseProcStat(t *testing.T) {
 	}
 }
 
+func TestCPUUsageSteal(t *testing.T) {
+	prev, _ := parseProcStat("cpu  100 0 50 800 50 0 0 0 0 0\n")
+	cur, _ := parseProcStat("cpu  125 0 55 800 50 0 0 70 0 0\n")
+	if used, steal := cpuUsage(prev, cur); used != 30 || steal != 70 {
+		t.Errorf("usada %v, retenida %v; quería 30 y 70", used, steal)
+	}
+	if used, steal := cpuUsage(cur, prev); used != 0 || steal != 0 {
+		t.Errorf("con los contadores reiniciados: %v, %v", used, steal)
+	}
+}
+
 func TestParseMeminfo(t *testing.T) {
 	m := parseMeminfo("MemTotal:        2000 kB\nMemAvailable:     500 kB\nHugePages_Total:       0\n")
 	if m["MemTotal"] != 2000*1024 || m["MemAvailable"] != 500*1024 || m["HugePages_Total"] != 0 {

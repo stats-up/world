@@ -45,7 +45,7 @@ func (s *Snapshot) Services() []store.CtrPoint {
 
 type ctrPrev struct {
 	read           time.Time
-	cpu, system    uint64
+	cpu            uint64
 	rx, tx, br, bw uint64
 }
 
@@ -117,8 +117,8 @@ func (m *Monitor) sample(ctx context.Context) {
 	} else {
 		snap.Host = store.HostPoint{TS: now.Unix(), MemUsed: raw.memUsed, MemTotal: raw.memTotal,
 			SwapUsed: raw.swapUsed, SwapTotal: raw.swapTotal, DiskUsed: raw.diskUsed, DiskTotal: raw.diskTotal, Load1: raw.load1}
-		if p := m.prevHost; p != nil && raw.cpu.total > p.cpu.total {
-			snap.Host.CPU = 100 * float64(raw.cpu.busy-p.cpu.busy) / float64(raw.cpu.total-p.cpu.total)
+		if p := m.prevHost; p != nil {
+			snap.Host.CPU, snap.Host.Steal = cpuUsage(p.cpu, raw.cpu)
 		}
 		first := m.prevHost == nil
 		m.prevHost = &raw
@@ -189,7 +189,7 @@ func (m *Monitor) sampleContainers(ctx context.Context, snap *Snapshot) error {
 				bw += b.Value
 			}
 		}
-		cur := ctrPrev{read: st.Read, cpu: st.CPUStats.CPUUsage.TotalUsage, system: st.CPUStats.SystemUsage, rx: rx, tx: tx, br: br, bw: bw}
+		cur := ctrPrev{read: st.Read, cpu: st.CPUStats.CPUUsage.TotalUsage, rx: rx, tx: tx, br: br, bw: bw}
 		if st.CPUStats.OnlineCPUs > 0 {
 			m.mu.Lock()
 			m.ncpu = st.CPUStats.OnlineCPUs
@@ -203,10 +203,10 @@ func (m *Monitor) sampleContainers(ctx context.Context, snap *Snapshot) error {
 			p.MemLimit = lim
 		}
 		if prev, ok := m.prevCtr[c.ID]; ok {
-			if cur.system > prev.system && cur.cpu >= prev.cpu {
-				p.CPU += float64(cur.cpu-prev.cpu) / float64(cur.system-prev.system) * float64(st.CPUStats.OnlineCPUs)
-			}
 			if dt := cur.read.Sub(prev.read).Seconds(); dt > 0 {
+				// Sobre el tiempo real y no sobre system_cpu_usage: ese contador de Docker no incluye la CPU
+				// que retiene el proveedor, y con la CPU limitada multiplicaba el consumo de cada sitio.
+				p.CPU += rate(cur.cpu, prev.cpu, dt) / 1e9
 				p.NetRx += rate(cur.rx, prev.rx, dt)
 				p.NetTx += rate(cur.tx, prev.tx, dt)
 				p.BlkR += rate(cur.br, prev.br, dt)

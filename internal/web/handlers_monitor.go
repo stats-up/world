@@ -61,8 +61,34 @@ type monView struct {
 	Err      string
 	Bars     []monBar
 	Load     string
+	Steal    float64 // % de CPU retenida por el proveedor, promedio de los últimos stealWindow
 	Services []ctrRow
 	Sites    map[string]*ctrRow
+}
+
+// stealWindow: el aviso de CPU limitada usa un promedio, para no saltar por un instante.
+const stealWindow = 10 * time.Minute
+
+// stealAvg promedia la CPU retenida; con menos de 5 minutos de datos todavía no se puede decir nada.
+func stealAvg(pts []store.HostPoint) float64 {
+	if len(pts) < 5 {
+		return 0
+	}
+	var sum float64
+	for _, p := range pts {
+		sum += p.Steal
+	}
+	return sum / float64(len(pts))
+}
+
+// cpuBar: con la CPU limitada el servidor está al tope aunque use poco, y la barra lo dice.
+func cpuBar(h store.HostPoint) monBar {
+	b := monBar{Label: "CPU", Pct: h.CPU, Text: fmtPct(h.CPU), Level: level(h.CPU)}
+	if h.Steal >= 5 {
+		b.Text += " · " + fmtPct(h.Steal) + " retenida por el proveedor"
+		b.Level = level(h.CPU + h.Steal)
+	}
+	return b
 }
 
 func level(pct float64) string {
@@ -93,7 +119,10 @@ func (s *Server) monitorView(sparks bool) monView {
 	h := snap.Host
 	ncpu := s.mon.NCPU()
 	if h.MemTotal > 0 {
-		v.Bars = append(v.Bars, monBar{Label: "CPU", Pct: h.CPU, Text: fmtPct(h.CPU), Level: level(h.CPU)})
+		v.Bars = append(v.Bars, cpuBar(h))
+		if pts, err := s.st.HostSeries(store.ResMinute, snap.At.Add(-stealWindow).Unix()); err == nil {
+			v.Steal = stealAvg(pts)
+		}
 		p := pct(h.MemUsed, h.MemTotal)
 		v.Bars = append(v.Bars, monBar{Label: "RAM", Pct: p, Level: level(p),
 			Text: fmtBytes(float64(h.MemUsed)) + " de " + fmtBytes(float64(h.MemTotal))})
@@ -331,7 +360,9 @@ func (s *Server) monitorPage(w http.ResponseWriter, r *http.Request) {
 		last := pts[len(pts)-1]
 		d["Charts"] = []chart{
 			{Title: "CPU del servidor", From: from, To: to, Res: b, MaxY: 10, Limit: 100, Format: fmtPct,
-				Series: []chartSeries{{Name: "CPU", Class: "s1", Pts: downsample(pts, b, func(p store.HostPoint) float64 { return p.CPU }, false)}}},
+				Series: []chartSeries{
+					{Name: "CPU usada", Class: "s1", Pts: downsample(pts, b, func(p store.HostPoint) float64 { return p.CPU }, false)},
+					{Name: "Retenida por el proveedor", Class: "s2", Pts: downsample(pts, b, func(p store.HostPoint) float64 { return p.Steal }, false)}}},
 			{Title: "RAM del servidor", From: from, To: to, Res: b, Limit: float64(last.MemTotal), Format: fmtBytes,
 				Series: []chartSeries{
 					{Name: "RAM usada (máximo)", Class: "s1", Pts: downsample(pts, b, func(p store.HostPoint) float64 { return float64(p.MemUsed) }, true)},

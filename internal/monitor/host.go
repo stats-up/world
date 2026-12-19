@@ -8,8 +8,24 @@ import (
 	"strings"
 )
 
-// cpuTimes son los contadores acumulados de la línea "cpu" de /proc/stat.
-type cpuTimes struct{ busy, total uint64 }
+// cpuTimes son los contadores acumulados de la línea "cpu" de /proc/stat. steal es el tiempo en que el
+// servidor quiso usar la CPU y el proveedor no se la dio: cuenta en total, pero no como CPU usada.
+type cpuTimes struct{ busy, steal, total uint64 }
+
+// cpuUsage devuelve el % de CPU usada y el % retenida por el proveedor entre dos lecturas.
+func cpuUsage(prev, cur cpuTimes) (used, steal float64) {
+	if cur.total <= prev.total {
+		return 0, 0
+	}
+	total := float64(cur.total - prev.total)
+	if cur.busy > prev.busy {
+		used = 100 * float64(cur.busy-prev.busy) / total
+	}
+	if cur.steal > prev.steal {
+		steal = 100 * float64(cur.steal-prev.steal) / total
+	}
+	return used, steal
+}
 
 func parseProcStat(data string) (cpuTimes, error) {
 	for _, line := range strings.Split(data, "\n") {
@@ -24,7 +40,11 @@ func parseProcStat(data string) (cpuTimes, error) {
 				continue
 			}
 			t.total += n
-			if i != 3 && i != 4 { // idle e iowait
+			switch i {
+			case 3, 4: // idle e iowait
+			case 7:
+				t.steal += n
+			default:
 				t.busy += n
 			}
 		}

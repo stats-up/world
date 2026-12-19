@@ -111,6 +111,15 @@ func buildProblems(in problemInput) []problem {
 	}
 
 	// Servidor.
+	if mon.Steal >= 10 {
+		lvl := "warn"
+		if mon.Steal >= 40 {
+			lvl = "err"
+		}
+		add(lvl, "Servidor", fmt.Sprintf("CPU limitada por el proveedor: retiene el %.0f %%", mon.Steal),
+			"Promedio de los últimos 10 minutos. En planes con CPU por ráfagas (ej. Lightsail) pasa al agotar la reserva: todos los sitios "+
+				"y crons van más lentos. Evita lanzar deploys hasta que baje; si se repite, reduce el consumo o sube el plan.", "/monitor", "Ver monitoreo")
+	}
 	for _, b := range mon.Bars {
 		if b.Label == "CPU" || b.Level == "ok" {
 			continue // la CPU varía mucho de un momento a otro: se mira en los gráficos

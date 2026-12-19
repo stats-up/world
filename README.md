@@ -225,7 +225,7 @@ Dónde verlo:
 - **Limpieza automática:** cada hora world recorta la caché de build de Docker a 10 GB (crece con cada deploy) y borra las imágenes sin nombre que dejan los builds. Nunca borra volúmenes, backups ni las 2 versiones guardadas de cada sitio. También hay un botón "Limpiar caché".
 - **Página del sitio**: gráficos de CPU, RAM y red, con la línea del límite del sitio y marcas en cada deploy.
 
-La CPU se muestra en **% del servidor completo**: 100 % significa todas las vCPU ocupadas. Si un sitio tiene un límite de CPU, su línea aparece en el gráfico. Las muestras se guardan en SQLite: detalle por minuto durante 48 h y resumen cada 15 min durante 30 días. Los gráficos son SVG generados por el panel, sin librerías externas.
+La CPU se muestra en **% del servidor completo**: 100 % significa todas las vCPU ocupadas. Si un sitio tiene un límite de CPU, su línea aparece en el gráfico. La **CPU retenida por el proveedor** (*steal*) se mide aparte: en planes con CPU por ráfagas, como Lightsail, aparece al agotar la reserva y hace más lentos a todos los sitios. Si promedia 10 % o más durante 10 minutos, el panel lo avisa en el resumen de problemas. Las muestras se guardan en SQLite: detalle por minuto durante 48 h y resumen cada 15 min durante 30 días. Los gráficos son SVG generados por el panel, sin librerías externas.
 
 ## Monitoreo: `/health`
 

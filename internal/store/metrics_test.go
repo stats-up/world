@@ -22,7 +22,7 @@ func TestMetricsRollup(t *testing.T) {
 	if err := st.SaveCtrMetrics([]CtrPoint{{Key: "a", TS: base + 120, CPU: 0.25, Mem: 200}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SaveHostMetric(HostPoint{TS: base, CPU: 40, MemUsed: 10, MemTotal: 20}); err != nil {
+	if err := st.SaveHostMetric(HostPoint{TS: base, CPU: 40, Steal: 12, MemUsed: 10, MemTotal: 20}); err != nil {
 		t.Fatal(err)
 	}
 	s, _ := st.CtrSeries("a", ResMinute, 0)
@@ -37,7 +37,7 @@ func TestMetricsRollup(t *testing.T) {
 		t.Fatalf("resumen 15 min: %+v", got)
 	}
 	h, _ := st.HostSeries(ResQuarter, 0)
-	if len(h) != 1 || h[0].CPU != 40 {
+	if len(h) != 1 || h[0].CPU != 40 || h[0].Steal != 12 {
 		t.Fatalf("resumen del servidor: %+v", h)
 	}
 	// Lo vencido se borra.

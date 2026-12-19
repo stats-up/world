@@ -69,6 +69,28 @@ func TestBuildProblems(t *testing.T) {
 			t.Fatal("los graves deben ir primero")
 		}
 	}
+	// CPU retenida por el proveedor.
+	for steal, want := range map[float64]string{5: "", 15: "warn", 70: "err"} {
+		lvl := ""
+		for _, p := range buildProblems(problemInput{Traefik: "running", Health: in.Health, Mon: monView{Steal: steal}}) {
+			if strings.Contains(p.Title, "CPU limitada por el proveedor") {
+				lvl = p.Level
+			}
+		}
+		if lvl != want {
+			t.Errorf("retenida %v %%: nivel %q, quería %q", steal, lvl, want)
+		}
+	}
+	if b := cpuBar(store.HostPoint{CPU: 30, Steal: 70}); b.Level != "err" || b.Pct != 30 || !strings.Contains(b.Text, "retenida") {
+		t.Errorf("barra de CPU limitada: %+v", b)
+	}
+	if b := cpuBar(store.HostPoint{CPU: 30, Steal: 1}); b.Level != "ok" || strings.Contains(b.Text, "retenida") {
+		t.Errorf("barra de CPU normal: %+v", b)
+	}
+	if a := stealAvg([]store.HostPoint{{Steal: 90}}); a != 0 {
+		t.Errorf("con un solo dato no debe avisar: %v", a)
+	}
+
 	// Servicios caídos.
 	in = problemInput{Traefik: "exited", Health: healthReport{AutoDeploy: cronStatus{SecondsAgo: 900, Error: "x"}, SelfUpdate: ok, SiteCron: cronStatus{SecondsAgo: -1}}}
 	all = ""
