@@ -133,6 +133,8 @@ El panel te sugiere el nombre correcto en **Ajustes**.
 Cada deploy **construye una imagen nueva, levanta el contenedor nuevo, verifica que arranque y recién entonces retira el anterior**.
 Si el contenedor nuevo falla, el sitio sigue funcionando con la versión anterior y el log muestra las últimas líneas del error.
 
+Los deploys se hacen **de a uno, en orden de llegada** (manuales, automáticos y "Actualizar PHP"): varios builds a la vez agotan la CPU de un servidor chico. Los demás quedan **en cola**, y siguen en ella si el panel se reinicia. Cada deploy tiene 30 minutos como máximo, contados desde que empieza.
+
 ### Notas para Laravel
 
 - Define `APP_KEY`, `APP_URL=https://tudominio.cl` y `APP_ENV=production` en las variables de ambiente.

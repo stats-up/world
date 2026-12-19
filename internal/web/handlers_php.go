@@ -25,7 +25,7 @@ func (s *Server) phpUpdatable() []*store.Site {
 	return out
 }
 
-// phpUpdate lanza un deploy de cada sitio PHP desactualizado (cada uno según su modo de deploy).
+// phpUpdate pone en cola un deploy de cada sitio PHP desactualizado (cada uno según su modo de deploy).
 func (s *Server) phpUpdate(w http.ResponseWriter, r *http.Request) {
 	var started, failed []string
 	for _, site := range s.phpUpdatable() {
@@ -40,9 +40,9 @@ func (s *Server) phpUpdate(w http.ResponseWriter, r *http.Request) {
 	case len(started) == 0 && len(failed) == 0:
 		s.setFlash(w, "ok", "No hay sitios PHP por actualizar.")
 	case len(failed) > 0:
-		s.setFlash(w, "error", "Deploy lanzado: "+strings.Join(started, ", ")+". No se pudo: "+strings.Join(failed, "; "))
+		s.setFlash(w, "error", "Deploys en cola: "+strings.Join(started, ", ")+". No se pudo: "+strings.Join(failed, "; "))
 	default:
-		s.setFlash(w, "ok", "Deploy lanzado en "+strings.Join(started, ", ")+". Sigue el avance en cada sitio.")
+		s.setFlash(w, "ok", "Deploys en cola: "+strings.Join(started, ", ")+". Se hacen de a uno; sigue el avance en cada sitio.")
 	}
 	redirect(w, r, "/")
 }

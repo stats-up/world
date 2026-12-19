@@ -132,6 +132,14 @@ func serve(cfg config.Config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Los deploys que esperaban turno al cerrarse el panel siguen en la cola.
+	if err := engine.Resume(); err != nil {
+		log.Printf("retomando deploys en cola: %v", err)
+	}
+	go func() {
+		<-ctx.Done()
+		engine.Stop()
+	}()
 	go poller.Run(ctx)
 	go cron.Run(ctx)
 	go px.EnsureLoop(ctx, func() (string, string) {

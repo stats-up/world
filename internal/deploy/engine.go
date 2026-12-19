@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +24,7 @@ import (
 	"world/internal/store"
 )
 
-var ErrBusy = errors.New("ya hay un deploy en curso para este sitio")
+var ErrBusy = errors.New("ya hay un deploy en curso o en cola para este sitio")
 
 const (
 	labelSite       = "world.site"
@@ -37,14 +38,34 @@ type Engine struct {
 	dc  *docker.Client
 	box *secret.Box
 
-	mu   sync.Mutex
-	busy map[int64]bool
+	// Los deploys se hacen de a uno, en orden de llegada: varios builds a la vez agotan la CPU de un
+	// servidor chico y terminan todos vencidos por tiempo.
+	mu       sync.Mutex
+	busy     map[int64]bool // sitios con un deploy en cola o en curso
+	queue    []job          // en espera
+	current  int64          // deploy en curso; 0 si no hay
+	stopping bool           // el panel se está cerrando: no se toman más de la cola
+
+	runJob func(job) // ejecuta un deploy (run; los tests lo reemplazan)
 
 	cron *Cron // lo asigna NewCron; nil si no hay cron (tests)
 
 	// AfterDeploy se llama tras cada deploy exitoso (ej. para volver a revisar la versión de PHP).
 	AfterDeploy func(siteID int64)
 }
+
+// job es un deploy en la cola.
+type job struct {
+	deployID, siteID int64
+	rename           string // nombre nuevo, si el deploy es para renombrar
+}
+
+// maxDeploy: tiempo máximo de un deploy, contado desde que empieza (no desde que entra a la cola).
+const maxDeploy = 30 * time.Minute
+
+// finishWait: plazo propio de los pasos finales, para que un build que consumió casi todo maxDeploy
+// no deje dos versiones del sitio atendiendo a la vez.
+const finishWait = 10 * time.Minute
 
 // cronWait: cuánto espera un deploy "recreate" a que termine el cron en curso del sitio.
 const cronWait = 5 * time.Minute
@@ -53,14 +74,16 @@ const cronWait = 5 * time.Minute
 const startupLogLines = 150
 
 func New(cfg config.Config, st *store.Store, dc *docker.Client, box *secret.Box) *Engine {
-	return &Engine{cfg: cfg, st: st, dc: dc, box: box, busy: map[int64]bool{}}
+	e := &Engine{cfg: cfg, st: st, dc: dc, box: box, busy: map[int64]bool{}}
+	e.runJob = e.run
+	return e
 }
 
 func (e *Engine) LogPath(deployID int64) string {
 	return e.cfg.Path("deployments", fmt.Sprintf("%d.log", deployID))
 }
 
-// Start lanza un deploy en segundo plano y devuelve su id. source: store.SourceManual o store.SourceAuto.
+// Start pone un deploy en la cola y devuelve su id; empieza al tiro si no hay otro en curso. source: store.SourceManual o store.SourceAuto.
 func (e *Engine) Start(siteID int64, source string) (int64, error) {
 	return e.start(siteID, source, "")
 }
@@ -72,32 +95,90 @@ func (e *Engine) Rename(siteID int64, newName string) (int64, error) {
 
 func (e *Engine) start(siteID int64, source, rename string) (int64, error) {
 	e.mu.Lock()
+	defer e.mu.Unlock()
 	if e.busy[siteID] {
-		e.mu.Unlock()
 		return 0, ErrBusy
 	}
-	e.busy[siteID] = true
-	e.mu.Unlock()
-
 	id, err := e.st.CreateDeployment(siteID, source)
 	if err != nil {
-		e.release(siteID)
 		return 0, err
 	}
-	go e.run(id, siteID, rename)
+	e.busy[siteID] = true
+	e.queue = append(e.queue, job{id, siteID, rename})
+	e.next()
 	return id, nil
 }
 
-func (e *Engine) release(siteID int64) {
+// next lanza el primer deploy de la cola si no hay otro en curso. Se llama con e.mu tomado.
+func (e *Engine) next() {
+	if e.current != 0 || e.stopping || len(e.queue) == 0 {
+		return
+	}
+	j := e.queue[0]
+	e.queue = e.queue[1:]
+	e.current = j.deployID
+	go func() {
+		defer func() {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			delete(e.busy, j.siteID)
+			e.current = 0
+			e.next()
+		}()
+		e.runJob(j)
+	}()
+}
+
+// Ahead devuelve cuántos deploys van antes de uno en cola, contando el que está en curso.
+func (e *Engine) Ahead(deployID int64) int {
 	e.mu.Lock()
-	delete(e.busy, siteID)
+	defer e.mu.Unlock()
+	for i, j := range e.queue {
+		if j.deployID == deployID {
+			if e.current != 0 {
+				i++
+			}
+			return i
+		}
+	}
+	return 0
+}
+
+// Resume retoma los deploys que estaban en cola cuando el panel se detuvo. Los de renombrar se dan
+// por fallidos (el nombre nuevo no queda guardado): el sitio sigue igual y se puede volver a pedir.
+func (e *Engine) Resume() error {
+	list, err := e.st.QueuedDeployments()
+	if err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, d := range list {
+		if d.Source == store.SourceRename || e.busy[d.SiteID] {
+			e.st.FinishDeployment(d.ID, store.DeployFailed, "", "interrumpido: el panel se reinició")
+			continue
+		}
+		e.busy[d.SiteID] = true
+		e.queue = append(e.queue, job{deployID: d.ID, siteID: d.SiteID})
+	}
+	e.next()
+	return nil
+}
+
+// Stop deja de tomar deploys de la cola (el panel se está cerrando); siguen en espera para Resume.
+func (e *Engine) Stop() {
+	e.mu.Lock()
+	e.stopping = true
 	e.mu.Unlock()
 }
 
-func (e *Engine) run(deployID, siteID int64, rename string) {
-	defer e.release(siteID)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+func (e *Engine) run(j job) {
+	deployID, siteID := j.deployID, j.siteID
+	ctx, cancel := context.WithTimeout(context.Background(), maxDeploy)
 	defer cancel()
+	if err := e.st.StartDeployment(deployID); err != nil {
+		log.Printf("deploy #%d: %v", deployID, err)
+	}
 
 	if err := os.MkdirAll(filepath.Dir(e.LogPath(deployID)), 0o700); err != nil {
 		e.st.FinishDeployment(deployID, store.DeployFailed, "", err.Error())
@@ -112,8 +193,11 @@ func (e *Engine) run(deployID, siteID int64, rename string) {
 	lg := &logger{w: f}
 
 	start := time.Now()
-	sha, err := e.deploy(ctx, lg, deployID, siteID, rename)
+	sha, err := e.deploy(ctx, lg, deployID, siteID, j.rename)
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			err = fmt.Errorf("superó el máximo de %d minutos: %w", int(maxDeploy.Minutes()), err)
+		}
 		lg.Printf("\n✗ Deploy fallido: %v", err)
 		e.st.FinishDeployment(deployID, store.DeployFailed, sha, err.Error())
 		return
@@ -204,8 +288,16 @@ func (e *Engine) deploy(ctx context.Context, lg *logger, deployID, siteID int64,
 		undo()
 		return sha, err
 	}
+	// Si el deploy venció, igual hay que quitar el contenedor nuevo: por eso no se usa ctx.
+	discard := func() {
+		dctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		if err := e.dc.ContainerRemove(dctx, id); err != nil {
+			lg.Printf("No se pudo eliminar %s: %v", name, err)
+		}
+	}
 	if err := e.dc.ContainerStart(ctx, id); err != nil {
-		e.dc.ContainerRemove(ctx, id)
+		discard()
 		undo()
 		return sha, err
 	}
@@ -213,10 +305,13 @@ func (e *Engine) deploy(ctx context.Context, lg *logger, deployID, siteID int64,
 		if logs, lerr := e.dc.ContainerLogs(ctx, id, 80); lerr == nil {
 			lg.Printf("\n--- Últimas líneas del contenedor ---\n%s", logs)
 		}
-		e.dc.ContainerRemove(ctx, id)
+		discard()
 		undo()
 		return sha, err
 	}
+	// Desde aquí la versión nueva ya atiende: lo que falta tiene su propio plazo.
+	ctx, cancel := context.WithTimeout(context.Background(), finishWait)
+	defer cancel()
 	// Lo que el contenedor escribió al iniciar (ej. migrate y optimize de Laravel) queda en el log del deploy.
 	if logs, lerr := e.dc.ContainerLogs(ctx, id, startupLogLines); lerr == nil && strings.TrimSpace(logs) != "" {
 		lg.Printf("\n--- Salida del contenedor al iniciar ---\n%s", strings.TrimRight(logs, "\n"))
@@ -224,14 +319,17 @@ func (e *Engine) deploy(ctx context.Context, lg *logger, deployID, siteID int64,
 	if rename != "" {
 		if err := e.st.RenameSite(site.ID, rename); err != nil {
 			e.dc.ContainerStop(ctx, id, 15*time.Second)
-			e.dc.ContainerRemove(ctx, id)
+			discard()
 			undo()
 			return sha, err
 		}
 		lg.Printf("Nombre cambiado en world: %s → %s", oldName, rename)
 	}
 
-	// 4. Retirar la versión anterior
+	// 4. Retirar la versión anterior. La imagen se anota antes: si retirar falla, world ya sabe cuál rige.
+	if err := e.st.SetSiteImage(site.ID, image); err != nil {
+		return sha, err
+	}
 	lg.Step("Retirando versión anterior")
 	olds, err := e.dc.ContainersByLabel(ctx, labelSite+"="+site.Name)
 	if err != nil {
@@ -247,9 +345,6 @@ func (e *Engine) deploy(ctx context.Context, lg *logger, deployID, siteID int64,
 			continue
 		}
 		lg.Printf("Eliminado %s", strings.Join(c.Names, ","))
-	}
-	if err := e.st.SetSiteImage(site.ID, image); err != nil {
-		return sha, err
 	}
 	e.pruneImages(ctx, lg, site.Name)
 	if rename != "" {

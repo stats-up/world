@@ -124,14 +124,14 @@ func buildProblems(in problemInput) []problem {
 		names[site.Name] = true
 		link := fmt.Sprintf("/sites/%d", site.ID)
 		dep := in.Latest[site.ID]
-		if dep != nil && dep.Running() {
-			continue // en pleno deploy: el estado cambia en segundos
+		c, has := containers[site.Name]
+		if dep != nil && dep.Running() && (!dep.Queued() || !has) {
+			continue // en pleno deploy (o en cola el primero): el estado está por cambiar
 		}
 		depLink, depText := link, "Ver sitio"
 		if dep != nil {
 			depLink, depText = fmt.Sprintf("/deployments/%d", dep.ID), fmt.Sprintf("Ver deploy #%d", dep.ID)
 		}
-		c, has := containers[site.Name]
 		running := has && c.State == "running"
 		switch {
 		case containers == nil:

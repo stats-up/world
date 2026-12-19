@@ -490,7 +490,7 @@ func (s *Server) deploymentShow(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.render(w, r, "deployment", data{"Deployment": dep, "Site": site, "Log": s.readDeployLog(dep.ID)})
+	s.render(w, r, "deployment", data{"Deployment": dep, "Site": site, "Ahead": s.engine.Ahead(dep.ID), "Log": s.readDeployLog(dep.ID)})
 }
 
 func (s *Server) deploymentLog(w http.ResponseWriter, r *http.Request) {
@@ -498,7 +498,7 @@ func (s *Server) deploymentLog(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.renderPartial(w, "deploy_log", data{"Deployment": dep, "Site": site, "Log": s.readDeployLog(dep.ID)})
+	s.renderPartial(w, "deploy_log", data{"Deployment": dep, "Site": site, "Ahead": s.engine.Ahead(dep.ID), "Log": s.readDeployLog(dep.ID)})
 }
 
 // readDeployLog devuelve como máximo los últimos 256 KB del log.
