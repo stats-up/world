@@ -9,7 +9,7 @@ import (
 )
 
 func TestDeployLogQueued(t *testing.T) {
-	s := &Server{}
+	s := &Server{pages: map[string]*template.Template{}}
 	if err := s.parseTemplates(); err != nil {
 		t.Fatal(err)
 	}
