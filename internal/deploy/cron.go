@@ -159,7 +159,7 @@ func (c *Cron) runSite(ctx context.Context, site *store.Site) {
 		// Sin contenedor (aún no desplegado o detenido): no hay nada que ejecutar.
 		return
 	}
-	out, code, err := c.engine.dc.ContainerExec(ctx, id, []string{"sh", "-c", site.CronCommand})
+	out, code, err := c.engine.dc.ContainerExec(ctx, id, []string{"sh", "-c", cronScript(site)})
 	if err != nil {
 		out += "\n[world] " + err.Error()
 		if code == 0 {
